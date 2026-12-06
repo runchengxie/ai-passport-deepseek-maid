@@ -10,6 +10,8 @@
 - 当前模型：`wn9s_nihaoxiaozhi`，新模型验收前保留。
 - 资源预算：取得模型后实测体积、堆与 CPU，保持既有程序／资源分区和完整透明动画，不能套用 S3 模型数据。
 
+也可以通过开放的推理框架自行训练，详见 [microWakeWord 可行性实验](selftrained-wake.zh-CN.md)。下面的厂商路线用于保留现有 WakeNet9s 接口，并非实现目标唤醒词的唯一办法。
+
 ## 获取路径
 
 乐鑫的[社区 TTS 需求入口](https://github.com/espressif/esp-sr/issues/88)允许附现有项目链接／介绍，或具有足够支持的建议，但不保证这个词或所需9s版本交付。[定制流程](https://docs.espressif.com/projects/esp-sr/en/latest/esp32/wake_word_engine/ESP_Wake_Words_Customization.html)另有 TTS／真人语料方案，费用需与供应方沟通。[ESP-SR 官方仓库](https://github.com/espressif/esp-sr)列明9s适用于 C3。

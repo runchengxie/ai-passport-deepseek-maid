@@ -10,6 +10,8 @@ This is a prepared model request, **not a submitted order or an installed model*
 - Existing factory model: `wn9s_nihaoxiaozhi`; retain it until replacement validation succeeds.
 - Budget: capture actual replacement model bytes/runtime heap/CPU first; preserve the existing app/assets partitions and full alpha animation. Do not infer resource needs from an S3 model.
 
+Self-training is also possible through an open inference stack; see the [microWakeWord feasibility experiment](selftrained-wake.md). The vendor route below preserves the existing WakeNet9s interface. It is not the only way to implement the desired phrase.
+
 ## Available acquisition routes
 
 Espressif's [community TTS request issue](https://github.com/espressif/esp-sr/issues/88) accepts requests accompanied by an existing project link/overview, or sufficiently supported suggestions. It does not promise delivery of this phrase or the required9s variant. Its [customization process](https://docs.espressif.com/projects/esp-sr/en/latest/esp32/wake_word_engine/ESP_Wake_Words_Customization.html) also lists TTS and recorded-corpus routes; pricing requires vendor discussion. [Official ESP-SR](https://github.com/espressif/esp-sr) identifies9s as the C3-capable family.
