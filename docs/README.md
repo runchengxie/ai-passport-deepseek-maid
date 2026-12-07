@@ -16,6 +16,7 @@ Start with the web demo or the offline fixed-reply test. Add live AI services af
 | Build or change the code | [Development](development.md), [architecture](architecture.md) |
 | Understand performance and wake words | [Performance](performance-analysis.md), [runtime experiments](deep-runtime-lab.md), [WakeNet](wakenet-analysis.md), [custom wake request](wake-word-request.md) |
 | Find reusable community ideas | [Community references and UI direction](community-reference.md) |
+| Download milestones or manage local build history | [Releases and retention](releases.md) |
 | Check reuse rights | [Licensing](licensing.md), [NOTICE](../NOTICE) |
 
 Current conversation services run on the computer/cloud; the badge handles audio, screen and supported local wake detection. The project name describes the character theme, not a mandatory model provider.
