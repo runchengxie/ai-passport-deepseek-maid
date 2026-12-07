@@ -23,6 +23,7 @@ def test_sleep_stops_subtitle_redraw_and_wake_preserves_content(tmp_path):
     source.write_text(r'''
 #include "lvgl.h"
 #include "companion_layout.h"
+#include "reply_review.h"
 #include <cassert>
 #include <cstring>
 #include <cstdio>
@@ -35,6 +36,7 @@ struct SpiLcdDisplay {
  void SetChatMessage(const char*,const char* content){lv_label_set_text(chat_message_label_,content);}
 };
 class LocalDisplay:public SpiLcdDisplay {public:
+ ReplyReview reply_;
  bool menu_=false,power_save_=false,transient_hint_=false,has_reply_=false;
  lv_obj_t* bottom_bar_=nullptr;Scene* scene_=nullptr;
  void PlaceSubtitle();void SetPowerSaveMode(bool);void SetChatMessage(const char*,const char*);
@@ -95,6 +97,7 @@ def test_late_initialization_and_menu_close_cannot_show_sleeping_scene(tmp_path)
     source.write_text(r'''
 #include "lvgl.h"
 #include "companion_layout.h"
+#include "reply_review.h"
 #include <memory>
 #include <string>
 #include <cassert>
@@ -116,7 +119,7 @@ struct SpiLcdDisplay {
  void ClearChatMessages(){lv_label_set_text(chat_message_label_,"");}
 };
 class LocalDisplay:public SpiLcdDisplay {public:
- bool menu_=false,power_save_=false,has_reply_=false,transient_hint_=false,zh_=false,setup=true;
+ bool menu_=false,power_save_=false,has_reply_=false,transient_hint_=false,zh_=false,setup=true,reviewing_=false;
  int selection_=0,phase_=0;
  std::string last_status_="idle";
  std::unique_ptr<int> gif_controller_;

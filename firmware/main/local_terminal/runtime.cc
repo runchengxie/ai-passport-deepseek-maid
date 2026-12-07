@@ -471,7 +471,8 @@ void Application::ConfigureProtocol(uint64_t connection) {
         Schedule([this, connection]() {
             if (connection == connection_) {
                 TraceFault("transport_error");
-                Fail(LocalText(LocalKey::NetworkFailed, Settings("terminal").GetBool("zh", false)));
+                Fail(LocalText(TransportErrorKey(network_latest_.load()),
+                               Settings("terminal").GetBool("zh", false)));
             }
         });
     });
@@ -479,7 +480,8 @@ void Application::ConfigureProtocol(uint64_t connection) {
         Schedule([this, connection]() {
             if (connection == connection_) {
                 TraceFault("transport_closed");
-                Fail(LocalText(LocalKey::NetworkFailed, Settings("terminal").GetBool("zh", false)));
+                Fail(LocalText(TransportErrorKey(network_latest_.load()),
+                               Settings("terminal").GetBool("zh", false)));
             }
         });
     });
