@@ -10,6 +10,7 @@ def build(tmp_path):
     manifest.rename(tmp_path/'release-manifest.json')
     (tmp_path/'sdkconfig').write_text('CONFIG_LOCAL_STANDALONE=y\nCONFIG_USE_ESP_WAKE_WORD=y\nCONFIG_HEAP_POISONING_DISABLED=y\n')
     p=tmp_path/'release-manifest.json';d=json.loads(p.read_text());d['source_revision']=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip();p.write_text(json.dumps(d))
+    p=tmp_path/'flasher_args.json';d=json.loads(p.read_text());d['flash_settings'].update(flash_mode='dio',flash_freq='80m');p.write_text(json.dumps(d))
     return tmp_path
 
 
@@ -53,5 +54,16 @@ def test_nvs_and_path_escape_are_never_published(tmp_path):
     args.write_text(json.dumps(d))
     with pytest.raises(ValueError):m.package(p,ROOT,p/'bad.zip',notices={'licenses/test/LICENSE':ROOT/'LICENSE'})
     d['flash_files'].pop('0x9000');d['flash_files']['0x10000']='../outside.bin';args.write_text(json.dumps(d))
+    with pytest.raises(ValueError):m.package(p,ROOT,p/'bad.zip',notices={'licenses/test/LICENSE':ROOT/'LICENSE'})
+    assert not (p/'bad.zip').exists()
+
+
+@pytest.mark.parametrize('setting,value',[('flash_mode','qio'),('flash_freq','40m'),('flash_freq',None)])
+def test_nonmatching_or_missing_flash_settings_are_rejected(tmp_path,setting,value):
+    m=tool('package_milestone');p=build(tmp_path)
+    f=p/'flasher_args.json';d=json.loads(f.read_text())
+    if value is None:d['flash_settings'].pop(setting)
+    else:d['flash_settings'][setting]=value
+    f.write_text(json.dumps(d))
     with pytest.raises(ValueError):m.package(p,ROOT,p/'bad.zip',notices={'licenses/test/LICENSE':ROOT/'LICENSE'})
     assert not (p/'bad.zip').exists()

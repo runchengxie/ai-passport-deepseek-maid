@@ -19,9 +19,12 @@ selftrained-wake tree and frozen diagnostic/physical artifacts are protected.
 
 Archive only old generated source/build/dependency snapshot directories. Exclude any live
 process/unit references, symlinks, Git-managed roots or unexpected special files. Preserve
-all contents privately in zstd tar archives, verify every regular file's SHA256 and tree
+all contents privately in standard-library gzip tar archives, verify every regular file's SHA256 and tree
 metadata against a fresh source inventory, publish an index before removal, then remove
-only exact unchanged approved roots. If anything changes or verification fails, retain the
+only exact unchanged approved roots. Retirement additionally requires caller-established
+writer quiescence, recorded with its concrete service/process/job audit basis. Process
+scanning and inventories alone do not prove quiescence or eliminate concurrent-write races;
+without coordinated stopped writers, archive only and retain the source. If anything changes or verification fails, retain the
 source. No blanket directory deletion, no compatibility symlinks, no device-backup deletion.
 Default tooling is non-destructive; explicit application uses the recorded source manifest.
 Keep raw logs, experiment records, design, fixtures, data stores and runtime outside scope.

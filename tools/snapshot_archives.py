@@ -155,7 +155,8 @@ def process_references(source):
     return False
 
 
-def retire_snapshot(data_root, receipt, expected_digest, protected=()):
+def retire_snapshot(data_root, receipt, expected_digest, protected=(), *, writers_quiesced=False, quiescence_basis=None):
+    if not writers_quiesced or not quiescence_basis:raise ValueError('Caller-established writer quiescence is required; archive only otherwise')
     root=Path(data_root).resolve();receipt=Path(receipt)
     if receipt.is_symlink() or not receipt.resolve().is_relative_to(root/'archives'/'snapshots') or digest_file(receipt)!=expected_digest:raise ValueError('Unapproved receipt')
     data=json.loads(receipt.read_text());root,source=_source(root,data['source'],protected)
@@ -168,9 +169,18 @@ def retire_snapshot(data_root, receipt, expected_digest, protected=()):
     parent=root/'archives'/'retired'
     if parent.is_symlink():raise ValueError('Symlink retirement directory')
     parent.mkdir(exist_ok=True,mode=0o700)
-    quarantine=parent/uuid.uuid4().hex
-    state={'schema':1,'source':data['source'],'archive':data['archive'],'archive_sha256':data['archive_sha256'],'quarantine':quarantine.relative_to(root).as_posix(),'status':'archive_verified'}
-    _json(journal,state,True)
+    if journal.is_symlink():raise ValueError('Linked retirement journal')
+    if journal.exists():
+        state=json.loads(journal.read_text());relative=Path(state.get('quarantine',''))
+        if state.get('status')!='archive_verified' or any(state.get(k)!=data[k] for k in ('source','archive','archive_sha256')) or relative.is_absolute() or relative.parent!=Path('archives/retired') or len(relative.name)!=32 or any(c not in '0123456789abcdef' for c in relative.name):raise ValueError('Retained retirement journal needs manual recovery')
+        quarantine=root/relative
+        if quarantine.exists() or quarantine.is_symlink():raise ValueError('Existing quarantine must be preserved for recovery')
+        state.update(writers_quiesced=True,quiescence_basis=quiescence_basis)
+        _json(journal,state)
+    else:
+        quarantine=parent/uuid.uuid4().hex
+        state={'schema':1,'source':data['source'],'archive':data['archive'],'archive_sha256':data['archive_sha256'],'quarantine':quarantine.relative_to(root).as_posix(),'status':'archive_verified','writers_quiesced':True,'quiescence_basis':quiescence_basis}
+        _json(journal,state,True)
     if process_references(source):raise ValueError('Snapshot acquired an active consumer')
     source.rename(quarantine)
     sync_directory(source.parent);sync_directory(quarantine.parent)
@@ -186,13 +196,13 @@ def retire_snapshot(data_root, receipt, expected_digest, protected=()):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('action',choices=('archive','retire'));p.add_argument('--data-root',type=Path,required=True);p.add_argument('--snapshot',type=Path);p.add_argument('--receipt',type=Path);p.add_argument('--expected-sha256');p.add_argument('--protect',type=Path,action='append',default=[]);args=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('action',choices=('archive','retire'));p.add_argument('--data-root',type=Path,required=True);p.add_argument('--snapshot',type=Path);p.add_argument('--receipt',type=Path);p.add_argument('--expected-sha256');p.add_argument('--protect',type=Path,action='append',default=[]);p.add_argument('--writers-quiesced',action='store_true',help='External precondition: coordinate/stop every writer; process scanning alone is not proof');p.add_argument('--quiescence-basis',help='Concrete caller audit record; not an automatic guarantee');args=p.parse_args()
     if args.action=='archive':
         if args.snapshot is None:p.error('--snapshot is required')
         result=archive_snapshot(args.data_root,args.snapshot,args.protect)
     else:
         if args.receipt is None or args.expected_sha256 is None:p.error('--receipt and --expected-sha256 are required')
-        result=retire_snapshot(args.data_root,args.receipt,args.expected_sha256,args.protect)
+        result=retire_snapshot(args.data_root,args.receipt,args.expected_sha256,args.protect,writers_quiesced=args.writers_quiesced,quiescence_basis=args.quiescence_basis)
     print(json.dumps(result))
 
 

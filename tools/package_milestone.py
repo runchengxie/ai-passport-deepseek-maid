@@ -35,6 +35,8 @@ def package(build,repo,output,*,notices,forbidden_values=()):
     if not all(x+'=y' in cfg.splitlines() for x in ('CONFIG_LOCAL_STANDALONE','CONFIG_USE_ESP_WAKE_WORD','CONFIG_HEAP_POISONING_DISABLED')) or any(x+'=y' in cfg.splitlines() for x in ('CONFIG_LOCAL_HEAP_CHECKS','CONFIG_LOCAL_USB_TRANSPORT','CONFIG_AI_PASSPORT_BOUNDED_RENDER_EXPERIMENT')):
         raise ValueError('Only ordinary standalone WakeNet builds may be packaged')
     args=json.loads((build/'flasher_args.json').read_text())
+    settings=args.get('flash_settings',{})
+    if any(settings.get(k)!=v for k,v in {'flash_size':'8MB','flash_mode':'dio','flash_freq':'80m'}.items()):raise ValueError('Only validated DIO/80MHz/8MB settings are supported')
     if {int(x,0) for x in args['flash_files']}!=OFFSETS:raise ValueError('Unexpected or private flash segment')
     paths={}
     for offset,name in args['flash_files'].items():
