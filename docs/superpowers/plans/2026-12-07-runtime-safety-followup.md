@@ -37,7 +37,7 @@ before PR/integration. No diagnostic installation is implied by a successful bui
 
 Parser RED: two added tests failed for the missing periodic stage and fault counters.
 GREEN: six focused tests passed. Full ordinary host suite: 411 passed, 15 optional
-artifact-dependent skips. Vendor tests: 83 run, 27 skipped, no failures. Format and
+artifact-dependent skips; rerun with retained graphical probes: 426 passed, no skips. Vendor tests: 83 run, 27 skipped, no failures. Format and
 whitespace checks passed. Ten offline real-host-codec batches completed 10,000 turns
 with all generators and codec owners finalized; see paired runtime reports.
 
