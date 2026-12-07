@@ -16,8 +16,7 @@
 | 复现离线压力测试、了解异常重启排查 | [稳定性与压力测试](runtime-stability.zh-CN.md) |
 | 了解性能和唤醒词 | [性能分析](performance-analysis.zh-CN.md)、[运行时实验](deep-runtime-lab.zh-CN.md)、[WakeNet](wakenet-analysis.zh-CN.md)、[定制词需求](wake-word-request.zh-CN.md) |
 | 参考社区项目 | [社区参考与界面方向](community-reference.zh-CN.md) |
+| 下载里程碑版本或整理本地构建 | [版本发布与留存](releases.zh-CN.md) |
 | 确认使用许可 | [许可与署名](licensing.zh-CN.md)、[NOTICE](../NOTICE) |
 
 目前对话服务运行在电脑／云端，卡片负责音频、屏幕和支持的本地唤醒。项目名表示角色主题，不要求固定使用某一家模型服务。
-
-[版本发布与留存](releases.zh-CN.md)
