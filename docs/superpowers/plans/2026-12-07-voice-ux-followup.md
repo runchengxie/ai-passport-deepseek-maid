@@ -45,3 +45,11 @@ revisions share the final firmware tree. No new UX firmware write yet. Independe
 branch review cleared the glyph-lifetime issue; code-release deployment controller was
 separately reviewed for effective unit/process/source/socket verification and health-checked
 rollback. Final CI/current-main validation and source-bound deployment remain required.
+
+PR39 mergedc708544; mainCIpassed and primary fast-forwarded cleanly. Backend code-only
+stable release deployed with unchanged ExecStart arguments; effective unit/process/socket
+source and authenticatedhello verified. Fresh full8MiB backup preceded ordinary49b1135
+app-only write/readback and protected-region comparisons. Finite read-only post-install
+observation uses the external stable recorder; no dependency on this worktree. Owner
+new-UX acceptance and8hstart-time answer remain pending; fault fixture is prepared but
+not started before normal acceptance. No new wake model or power measurement.
