@@ -42,8 +42,16 @@ def inventory(source):
     for parent,dirs,files in os.walk(source,followlinks=False):
         for p in [Path(parent),*(Path(parent)/n for n in files)]:
             relative=p.relative_to(source).as_posix()
-            if '.git' in p.relative_to(source).parts:raise ValueError('Git-managed content is protected')
             st=p.lstat();mode=stat.S_IMODE(st.st_mode)
+            if '.git' in p.relative_to(source).parts:
+                parts=p.relative_to(source).parts
+                # Some registry packages retain nonfunctional relative submodule pointers.
+                # Preserve them as ordinary data, never treat a valid Git directory as cache.
+                if parts[0]!='managed_components' or parts[-1]!='.git' or not stat.S_ISREG(st.st_mode) or st.st_size>4096:raise ValueError('Git-managed content is protected')
+                pointer=p.read_text().strip()
+                if not pointer.startswith('gitdir: ') or '\n' in pointer:raise ValueError('Unknown Git marker')
+                target=Path(pointer[8:])
+                if target.is_absolute() or not str(target) or (p.parent/target).exists() or (p.parent/target).is_symlink():raise ValueError('Valid or unknown Git metadata is protected')
             if st.st_dev!=source.stat().st_dev:raise ValueError('Nested filesystem boundary')
             if stat.S_ISDIR(st.st_mode):
                 entries.append({'path':relative,'type':'dir','mode':mode,'mtime_ns':st.st_mtime_ns})

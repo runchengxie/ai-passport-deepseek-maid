@@ -109,3 +109,14 @@ def test_consumer_before_rename_journal_can_be_retried_after_quiescence(tmp_path
     monkeypatch.setattr(m,'process_references',lambda path:False)
     m.retire_snapshot(root,Path(a['receipt']),a['receipt_sha256'],writers_quiesced=True,quiescence_basis='fixture writer stopped')
     assert not p.exists()
+
+
+def test_dangling_registry_submodule_markers_are_archived_but_live_git_is_protected(tmp_path):
+    m=tool('snapshot_archives');root,p=snapshot(tmp_path)
+    vendor=p/'managed_components/vendor';vendor.mkdir(parents=True)
+    marker=vendor/'.git';marker.write_text('gitdir: ../missing-metadata\n')
+    a=m.archive_snapshot(root,p.relative_to(root))
+    assert any(e['path']=='managed_components/vendor/.git' for e in json.loads(Path(a['receipt']).read_text())['entries'])
+    (vendor.parent/'missing-metadata').mkdir()
+    with pytest.raises(ValueError):m.retire_snapshot(root,Path(a['receipt']),a['receipt_sha256'],writers_quiesced=True,quiescence_basis='isolated fixture')
+    assert p.exists()
