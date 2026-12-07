@@ -61,6 +61,8 @@ It reads only the selected server configuration, optional TLS inputs and fixture
 
 Add `--start-offline` to explicitly start the existing backend with those same inputs after checks pass. It opens the configured listener and gives prerecorded replies; stop it with Ctrl+C. It does not enable paid providers or start the USB bridge.
 
+For ordinary Wi-Fi use with voice wake, start with `ai-passport-standalone-wakenet`. Choose USB only for the desktop bridge experiment. Heap diagnostics are temporary investigation builds, not a separate everyday mode. [Milestone downloads and installation limits](releases.md) explain the current preview bundles.
+
 Choose firmware separately; the check does not detect or install it:
 
 | Variant | Intended use |

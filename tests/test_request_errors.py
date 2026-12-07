@@ -1,3 +1,5 @@
+import pytest
+
 from test_standalone_terminal import ROOT, compile_run, method
 from passport_assistant.error_catalog import request_message
 
@@ -53,7 +55,12 @@ def test_provider_failures_are_classified_without_transmitting_diagnostics():
     assert provider_error_code(ValueError('PRIVATE_PROVIDER_DETAIL')) == 'request_failed'
 
 
-async def test_server_exports_safe_provider_error_and_allows_next_turn():
+@pytest.mark.parametrize('failure,expected', [
+    ('http_503', 'provider_unavailable'),
+    ('timeout', 'provider_timeout'),
+    ('invalid_api_key', 'provider_rejected'),
+])
+async def test_server_exports_safe_provider_error_and_allows_next_turn(failure, expected):
     import asyncio
     import json
     from websockets.asyncio.client import connect
@@ -68,7 +75,9 @@ async def test_server_exports_safe_provider_error_and_allows_next_turn():
         async def respond(self, session):
             self.calls += 1
             if self.calls == 1:
-                raise RealtimeFailure('http_503')
+                error = RealtimeFailure(failure)
+                error.args = ("PRIVATE_PROVIDER_DETAIL",)
+                raise error
             yield {'type':'tts','state':'start'}
             yield {'type':'tts','state':'stop'}
 
@@ -83,8 +92,9 @@ async def test_server_exports_safe_provider_error_and_allows_next_turn():
                 await ws.send('{"type":"listen","state":"stop"}')
                 event=json.loads(await asyncio.wait_for(ws.recv(),2))
                 if provider.calls == 1:
-                    assert event['code']=='provider_unavailable'
-                    assert 'http_503' not in json.dumps(event)
+                    assert event['code']==expected
+                    assert 'PRIVATE_PROVIDER_DETAIL' not in json.dumps(event)
+                    assert event['type'] == 'alert'
                 else:
                     assert event['type']=='tts' and event['state']=='start'
                 final=json.loads(await asyncio.wait_for(ws.recv(),2))

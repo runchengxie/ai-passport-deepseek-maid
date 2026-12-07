@@ -61,6 +61,8 @@ python -m passport_assistant.doctor
 
 加上 `--start-offline` 才会在检查通过后，用同一组配置和音频启动已有后端。后端监听配置的地址，返回预录音频；按 Ctrl+C 停止。该选项不启用付费服务，也不启动 USB 桥接。
 
+日常通过 Wi-Fi 使用语音唤醒，优先选择 `ai-passport-standalone-wakenet`；只有需要电脑有线桥接时才选择 USB 实验版。内存诊断版用于临时排查，不是另一种日常模式。[里程碑下载和安装边界](releases.zh-CN.md)说明了当前预览包的用途。
+
 固件需另行选择，检查工具不识别或安装固件：
 
 | 版本 | 用途 |

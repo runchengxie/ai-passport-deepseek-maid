@@ -30,3 +30,7 @@ python tools/snapshot_archives.py archive --data-root "$DATA_ROOT/ai-passport" -
 ```
 
 For recovery, first verify the archive hash against its retained receipt, inspect the member list, then extract into a new empty directory; all members are under `snapshot/`. Do not overwrite a live runtime or the original path. Keep receipts, indexes and archives together. Compression reduces local disk use; the archived history remains recoverable.
+
+## Reproducible web cache follow-up
+
+A later audited cleanup removed five unused historical web `node_modules` trees and the experiment's npm content cache:1,073.22MiB of allocated storage. All five locks were identical, with286 package records: the root plus285 integrity-checked dependencies. Source, manifests/lockfiles, screenshots, distribution output and npm logs remain. Use `npm ci` in a retained build directory to recreate dependencies; it requires package access, not model API usage. The private audit/receipts are under `stability-followup-20261207/web-cache-cleanup-v1`. Firmware archives, backups, active environments and research were retained. Further deletion should target proven reproducible duplicates, not unresolved failure evidence.
