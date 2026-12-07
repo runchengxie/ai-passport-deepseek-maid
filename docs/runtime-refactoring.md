@@ -18,3 +18,11 @@ Prioritize the unexplained allocator fault over a wholesale rewrite. The [comple
 This is a source-level ownership audit backed by existing host regressions and named target observations, not a race-freedom proof. No new buffer pool, stack reduction, driver replacement or vendor-library patch is installed. See [audio architecture](../firmware/main/audio/README.md), [allocation experiments](deep-runtime-lab.md) and [runtime diagnostics](runtime-stability.md).
 
 The previously requested response-length policy, clearer localized errors, subtitle review and startup diagnostics remain separate user-experience work. They do not substitute for resolving this stability failure. Custom wake-model training remains deferred; physical power acceptance needs measurement equipment.
+
+## Linked-size follow-up, 2026-12-07
+
+The reviewed reply-UX source (`49b1135`) ordinary build is 2,353,280 bytes, 2,480 bytes larger than ordinary `10ee96e`; static DRAM remains 107,734 bytes. The 0x340000 app partition has 1,054,592 bytes remaining. Static DRAM is not free runtime heap: retained review text and worker allocations are dynamic.
+
+Machine-readable `esp_idf_size --archives` results show LVGL261,859 linked bytes (480 static DRAM), audio-codec198,665 bytes, and MQTT/outbox/utils15,788 combined bytes. MCP-server and UDP-protocol objects have no mentions in this map; that observation is not proof for every build or indirect equivalent. Archive totals are neither guaranteed removable space nor runtime heap use. Removing the entire MQTT group could recover at most this observed group contribution before replacement/interface costs, not hundreds of KiB. A network factory/dependency experiment is needed before claiming any saving. The small bounded opportunity does not justify mixing a network rewrite into the unresolved heap-corruption investigation.
+
+Private source/config-bound artifacts: `voice-ux-20261207/ordinary-archives-v1.json` and `archive-summary-v1.json`. Existing animation/layout and input-scratch improvements remain in place; output pooling, stack reductions and enabling the high-CPU experimental renderer remain deferred pending target evidence.
