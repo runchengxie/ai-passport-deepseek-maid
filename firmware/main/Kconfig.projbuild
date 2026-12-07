@@ -35,11 +35,13 @@ config LOCAL_USB_TRANSPORT
         log/audio mixing. No automatic fallback or turn replay.
 
 config LOCAL_HEAP_CHECKS
-    bool "Recording heap integrity boundary checks (diagnostic)"
+    bool "Local heap integrity boundary checks (diagnostic)"
     depends on LOCAL_STANDALONE && IDF_TARGET_ESP32C3 && !LOCAL_USB_TRANSPORT
     default n
     help
         Check all heaps at fixed recording and WakeNet lifecycle boundaries.
+        With LOCAL_PERFORMANCE_MONITOR enabled, also check every five seconds
+        on its low-priority task, including idle periods.
         Print fixed stage IDs, then abort immediately on failed integrity.
         Adds synchronous checks and ROM console output; use only for controlled
         standalone Wi-Fi diagnostics, never a framed USB transport session.
