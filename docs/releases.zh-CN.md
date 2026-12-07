@@ -34,3 +34,21 @@ python tools/snapshot_archives.py archive --data-root "$DATA_ROOT/ai-passport" -
 ## 可重新生成的网页缓存清理
 
 后续审计清掉了五份闲置历史网页的 `node_modules` 和实验专用npm内容缓存，回收实际分配空间1,073.22MiB。五份锁文件相同，共286条包记录（根记录和285项带完整性校验的依赖）。源码、配置与锁文件、截图、发布产物和npm日志均保留。需要时在保留的构建目录执行 `npm ci` 重建依赖，需要访问软件包服务，不调用模型API。私有审计和回执位于 `stability-followup-20261207/web-cache-cleanup-v1`。固件归档、备份、当前环境和研究数据保留；后续应优先处理已证明可重建的重复文件，而非尚未解决的故障证据。
+
+## 去重归档的恢复方法
+
+历史固件目录可迁移为 `sha256-gzip-files-v1`：相同文件内容只压缩保存一次，每个版本分别保留完整路径、权限及纳秒时间记录。恢复时复制成独立文件，不让不同版本共用恢复后的文件节点。原tar压缩流的哈希留作来源记录；可恢复的是原目录的内容和元数据，而不是逐字节相同的gzip容器。
+
+`tools/deduplicate_snapshots.py` 只提供不删除输入的 `migrate`、`verify` 和 `restore` 操作，需要Linux的文件系统落盘屏障和禁止覆盖的原子发布功能。迁移必须提供单独留存的原索引哈希，核对归档、回执及每个tar成员，不移除输入。失败时保留私有未完成目录，供检查。`verify` 核对所有被引用的内容和清单，必须提供单独登记的目录清单哈希；该哈希和主索引应保留在清单自身之外。
+
+迁移后，`archives/index-20261207.json` 是恢复入口，登记具体存储目录、清单、哈希和原目录对应关系。索引指向去重存储时，应使用新工具，不再依赖历史回执里的旧tar路径。旧回执及移除日志仍保留作审计记录。私有历史构建不能上传为公开Release附件。
+
+根据保留的索引设置 `SNAPSHOT_STORE` 和 `CATALOG_SHA256`，不要仅重新计算被修改清单的哈希就将其视为已核准：
+
+```sh
+python tools/deduplicate_snapshots.py verify --store "$SNAPSHOT_STORE" --expected-sha256 "$CATALOG_SHA256"
+mkdir -m 700 "$DATA_ROOT/ai-passport/recovery"
+python tools/deduplicate_snapshots.py restore --store "$SNAPSHOT_STORE" --expected-sha256 "$CATALOG_SHA256" --source experiments/b1-wakenet-20261205/baseline --destination "$DATA_ROOT/ai-passport/recovery/baseline"
+```
+
+恢复目标必须是私有父目录下的新路径。链接、不安全文件名、未知元数据、损坏内容和已有输出会被拒绝；失败时保留未发布的临时恢复目录，不覆盖用户文件。只有全部版本和内容通过校验、真实完整恢复与原清单一致、复核后的原目录到新存储映射已落盘、没有运行任务使用旧包时，才能移除原tar。安装下载缓存另行处理：已经安装的工具、固定版本记录和当前诊断环境继续保留。

@@ -34,3 +34,21 @@ For recovery, first verify the archive hash against its retained receipt, inspec
 ## Reproducible web cache follow-up
 
 A later audited cleanup removed five unused historical web `node_modules` trees and the experiment's npm content cache:1,073.22MiB of allocated storage. All five locks were identical, with286 package records: the root plus285 integrity-checked dependencies. Source, manifests/lockfiles, screenshots, distribution output and npm logs remain. Use `npm ci` in a retained build directory to recreate dependencies; it requires package access, not model API usage. The private audit/receipts are under `stability-followup-20261207/web-cache-cleanup-v1`. Firmware archives, backups, active environments and research were retained. Further deletion should target proven reproducible duplicates, not unresolved failure evidence.
+
+## Deduplicated historical recovery
+
+The historical firmware trees can be migrated to `sha256-gzip-files-v1`: each distinct regular-file payload is compressed once, while each snapshot keeps its own full path, mode and nanosecond timestamp manifest. Restoring copies bytes into independent files; it does not share restored inodes between versions. Original tar-stream hashes remain provenance, while recovery preserves the original tree contents and metadata rather than identical gzip container bytes.
+
+`tools/deduplicate_snapshots.py` has only non-destructive `migrate`, `verify` and `restore` commands. Linux is required for filesystem durability barriers and atomic no-replace publication. Migration requires the independently retained original-index digest, checks original archive/receipt hashes and every tar member, and never removes its inputs. A failed migration leaves its private incomplete store for inspection. `verify` checks every referenced object and manifest; a separately recorded catalog digest is required. Keep that digest and the canonical archive index outside the catalog itself.
+
+After migration, `archives/index-20261207.json` is the canonical recovery entry: it records the exact store/catalog, digest and original-source mapping. When it identifies a deduplicated store, use the new tool instead of historical tar paths in old receipts. Old receipts and retirement journals remain audit evidence. Private snapshots must not be uploaded as public release assets.
+
+Set `SNAPSHOT_STORE` and `CATALOG_SHA256` from that retained index (do not approve edited metadata merely by calculating a fresh hash):
+
+```sh
+python tools/deduplicate_snapshots.py verify --store "$SNAPSHOT_STORE" --expected-sha256 "$CATALOG_SHA256"
+mkdir -m 700 "$DATA_ROOT/ai-passport/recovery"
+python tools/deduplicate_snapshots.py restore --store "$SNAPSHOT_STORE" --expected-sha256 "$CATALOG_SHA256" --source experiments/b1-wakenet-20261205/baseline --destination "$DATA_ROOT/ai-passport/recovery/baseline"
+```
+
+Use a new output path under a private parent. Links, unsafe names, unknown metadata, corrupt content and existing outputs are rejected. Failed recovery retains an unpublished staging tree rather than overwriting caller data. Original tar files may be retired only after all snapshots/objects validate, a real complete recovery matches its original inventory, a reviewed source-to-new-store index is durably published, and live-use checks pass. Installer download caches are separate: installed tools, exact package pins and current diagnostic environments remain protected.
