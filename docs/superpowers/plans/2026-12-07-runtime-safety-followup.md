@@ -50,3 +50,17 @@ its arm token/timestamp into scheduled work. No root-cause fix is claimed.
 Initial independent review found no Critical/Important issue; the minor Kconfig help
 omission was fixed in 10ee96e. Full final-diff review and target builds remain required
 before integration. No new device write, provider call or production configuration change.
+
+Final code follow-up: performance export omitted the actual C3 task name `taskLVGL`
+and discarded parsed per-task CPU values. Regression observed the missing export, then
+the exact allowlisted name and numeric summaries were added in 4eefe67. Fourteen focused
+performance/heap tests passed, as did final standard pytest: 412 passed, 15 optional skips.
+The second all-probe rerun and initial four-build command received SIGTERM and are not
+counted as passes. USB resumed from verified source/config and compiled successfully.
+An initial nominal button artifact was rejected: the experiment CLI forced a wake model
+over the variant default. It is marked not-for-installation externally; a corrected
+`--wake-word disabled` build and generated-config assertions are required. No device write.
+
+Whole-branch independent review through 4eefe67 found no outstanding findings; final
+remote checks pass on that head against unchanged main 22282b1. Firmware directory tree
+4fe392828f2f99055c1084e25bcb69f0cd4fa4ad is identical to compiled source 10ee96e.
