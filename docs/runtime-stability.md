@@ -68,3 +68,9 @@ Root cause, repeat ordinary-timing long-run acceptance, and physical power/batte
 ## Follow-up offline verification
 
 The 2026-12-07 follow-up completed 10 independent host batches of 1,000 turns with real libopus and synthetic PCM: 6,670 replies, 3,330 cancellations, 420 connections, 410 within-batch reconnects and nine boundaries between independent batches. All 10,000 generators finalized and all ten codec instances released. Each batch encodes two packets once, then repeats decodes; this is not repeated microphone/encoder stress, target memory measurement or device uptime acceptance. Wall time was 54.728 seconds while firmware compilation ran concurrently, so it is not a controlled speed comparison. Private numeric output is retained under `runtime-safety-20261207/host-stress-v1.json`. See the [ownership audit and refactoring decisions](runtime-refactoring.md).
+
+## Finite diagnostic follow-up, 2026-12-07
+
+The already merged `10ee96e` LIGHT/periodic-check build completed a deliberately stopped 315.002-second observation: 62 heap heartbeats, 173 heap-check entry markers, no retained panic/corrupt-heap/ROM-boot header or exact integrity-abort detail. The owner confirmed three offline fixed-reply turns, interruption and a subsequent full reply, screen sleep and visual restoration. Terminal settings were restored. Entry counts do not prove every check completed; the observer ended by signal and this is not a 600-second or eight-hour pass.
+
+Two fresh full 8 MiB backups/readback checks protected the diagnostic installation and ordinary `10ee96e` restoration. Only the app was written; identity/settings/assets were preserved. The original live backend resumed. Private artifacts remain in `periodic-heap-device-20261207`. The earlier allocator corruption remains unresolved. See [reply and troubleshooting controls](voice-ux.md) for the separate user-experience changes.
