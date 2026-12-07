@@ -247,14 +247,19 @@ def restore(store, expected, source, destination):
             with path.open('xb') as target:
                 copy_object(store, item['sha256'], item['size'], target)
                 target.flush()
+                path.chmod(item['mode'])
+                os.utime(path, ns=(item['mtime_ns'], item['mtime_ns']))
                 os.fsync(target.fileno())
-            path.chmod(item['mode'])
-            os.utime(path, ns=(item['mtime_ns'], item['mtime_ns']))
     for name, item in sorted(items.items(), key=lambda pair: len(PurePosixPath(pair[0]).parts), reverse=True):
         if item['type'] == 'dir':
             path = staged / name
-            path.chmod(item['mode'])
-            os.utime(path, ns=(item['mtime_ns'], item['mtime_ns']))
+            fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                path.chmod(item['mode'])
+                os.utime(path, ns=(item['mtime_ns'], item['mtime_ns']))
+                os.fsync(fd)
+            finally:
+                os.close(fd)
     if destination.exists():
         raise FileExistsError('Destination appeared; staging retained')
     publish_directory(staged, destination)

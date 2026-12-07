@@ -118,3 +118,30 @@ def test_symlink_objects_and_special_metadata_are_rejected(history):
     os.mkfifo(fifo)
     with pytest.raises(ValueError):
         dedup.digest(fifo)
+
+
+def test_restore_syncs_final_file_metadata_and_directories_before_publication(history, monkeypatch):
+    store, checksum = convert(history)
+    source, expected = next(iter(history[3].items()))
+    parent = history[0]/'durable-recovery'
+    parent.mkdir(mode=0o700)
+    synced = []
+    original_sync, original_publish = dedup.os.fsync, dedup.publish_directory
+
+    def sync(fd):
+        path = Path(os.readlink('/proc/self/fd/' + str(fd)))
+        if '-restore-' in str(path):
+            info = os.fstat(fd)
+            synced.append((path, info.st_mode & 0o777, info.st_mtime_ns))
+        return original_sync(fd)
+
+    def publish(staged, destination):
+        for item in expected:
+            wanted = (staged/item['path'], item['mode'], item['mtime_ns'])
+            assert wanted in synced, item['path']
+        return original_publish(staged, destination)
+
+    monkeypatch.setattr(dedup.os, 'fsync', sync)
+    monkeypatch.setattr(dedup, 'publish_directory', publish)
+    dedup.restore(store, checksum, source, parent/'result')
+    assert inventory(parent/'result') == expected
