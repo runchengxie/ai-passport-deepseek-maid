@@ -9,7 +9,7 @@ from pathlib import Path
 
 TASKS = frozenset(('main','IDLE','IDLE0','audio_input','audio_output','opus_codec',
                    'passport_perf','passport_connect','esp_timer','Tmr Svc','wifi','tiT','sys_evt',
-                   'lvgl','lvgl_task','button','ipc0','network','websocket'))
+                   'lvgl','lvgl_task','taskLVGL','button','ipc0','network','websocket'))
 
 TRACE = re.compile(r'^(?:I \(\d{1,20}\) )?Passport(Trace|Backend)\b[): ]*\s*boot=(\d{1,20}) link=(\d{1,20}) rid=(\d{1,20}) event=([a-z_]+) t_us=(\d{1,20})\s*$')
 PAIRS = {
@@ -103,6 +103,7 @@ def analyze(lines):
         heap = re.search(r'\bheap_internal=(\d{1,20}) heap_min=(\d{1,20}) heap_largest=(\d{1,20})\s*$', line)
         if task and task[1] in TASKS and int(task[2]) <= 100:
             stacks[task[1]].append(int(task[3]))
+            metrics['task_cpu_pct_' + task[1]].append(int(task[2]))
         elif cpu and int(cpu[3]) <= 100 and int(cpu[4]) <= 100 and int(cpu[3])+int(cpu[4]) == 100:
             if cpu[1] != cpu[2]:
                 mixed += 1

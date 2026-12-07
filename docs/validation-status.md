@@ -2,7 +2,7 @@
 
 [简体中文](validation-status.zh-CN.md)
 
-The owner has confirmed normal Wi-Fi live answers, voice and automatic submission after the current test cycle. USB fixed-reply recording, automatic submission, 60-second timeout/retry, long reply and interruption also passed. **An unexpected restart observed after switching backends is still under investigation.** These bounded checks are not extended reliability or battery acceptance.
+The owner has confirmed normal Wi-Fi live answers, voice and automatic submission after the current test cycle. USB fixed-reply recording, automatic submission, 60-second timeout/retry, long reply and interruption also passed. **An earlier allocator fault and another Store access fault in the completed eight-hour capture remain under investigation.** These bounded checks are not extended reliability or battery acceptance.
 
 ## Device checks, 2026-12-06
 
@@ -40,6 +40,8 @@ Self-trained wake-word work is deferred at the owner's request; no official wake
 
 The [subtitle sleep fix](display-sleep.md) is installed. The owner confirmed a fixed 108-character subtitle, approximately 30-second screen sleep and normal text/whale restoration on wake. The original live service is restored and temporary fixtures are stopped. The later matched window measured total CPU means 96%→51.083% and LVGL 40.333%→0%; initialization/menu boundary regressions are now covered. Power remains unmeasured.
 
-## Follow-up observation (launch status, 2026-12-06)
+## Follow-up observation (completed, 2026-12-07)
 
-An eight-hour read-only serial observation is running on the current ordinary firmware, with automatic numeric reporting after completion. Normal owner use of the live backend remains available; this is not automatic multi-turn voice stress. Actual duration, interruption and resets must be read from the external task manifest/report; no extended stability pass is declared here. Power/battery still require measuring equipment; self-trained wake work remains deferred, and the bounded renderer stays off after failing awake CPU acceptance.
+The eight-hour ordinary-firmware capture completed (28,800.016 seconds; 5,748 heartbeat records), but recorded one Store access fault and a subsequent ROM boot header. **Stability acceptance failed.** Exact-build symbols place detection inside TLSF allocation; they do not identify the corrupting writer. See [runtime stability](runtime-stability.md) for scope, final heap samples and private artifact references, and the [refactoring audit](runtime-refactoring.md) for source-level decisions.
+
+The follow-up source adds a default-off periodic heap boundary and fixed fault-header export. These changes are diagnostic instrumentation, not a crash fix; they have not been installed on the device. The normal live backend remains active. Power/battery still require measuring equipment; self-trained wake work remains deferred, and the bounded renderer stays off after failing awake CPU acceptance.

@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 
 STAGES = {
+    400: 'monitor_periodic',
     **dict(enumerate(('capture_before_disable', 'capture_after_disable',
                      'capture_before_release', 'capture_after_release',
                      'capture_before_reset', 'capture_after_reset'), 100)),
@@ -25,6 +26,7 @@ def analyze(lines):
     counts = {}
     last = None
     malformed = ignored = failures = 0
+    headers = dict.fromkeys(('panic', 'corrupt_heap', 'rom_boot'), 0)
     for raw in lines:
         if len(raw) > MAX_LINE:
             if 'PassportHeap' in raw[:MAX_LINE]:
@@ -39,12 +41,18 @@ def analyze(lines):
             counts[last] = counts.get(last, 0) + 1
         elif 'PassportHeap' in line:
             malformed += 1
+        elif line.startswith("Guru Meditation Error: Core  0 panic'ed ("):
+            headers['panic'] += 1
+        elif line.startswith('CORRUPT HEAP:'):
+            headers['corrupt_heap'] += 1
+        elif re.fullmatch(r'ESP-ROM:esp32c3-[a-zA-Z0-9-]{1,64}', line):
+            headers['rom_boot'] += 1
         elif line == 'Local heap integrity check failed':
             failures += 1
         else:
             ignored += 1
     return {
-        'schema': 1, 'marker_count': sum(counts.values()), 'stage_entries': counts,
+        'schema': 2, 'fault_headers': headers, 'stability_accepted': False, 'marker_count': sum(counts.values()), 'stage_entries': counts,
         'last_entered_stage': last, 'integrity_abort_messages': failures,
         'malformed_markers': malformed, 'ignored_lines': ignored,
         'completed_checks': None, 'corrupting_writer_identified': False,
@@ -54,6 +62,7 @@ def analyze(lines):
             'The last retained stage is not necessarily the failing check or corrupting writer.',
             'Only exact retained abort-detail lines are counted; zero is not proof of integrity.',
             'No uptime, reboot-free interval or hardware acceptance is inferred.',
+            'Header counts are retained text observations, not authenticated crash or reset counts.',
         ],
     }
 
