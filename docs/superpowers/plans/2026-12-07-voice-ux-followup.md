@@ -38,3 +38,10 @@ Final full host suite with all retained optional artifacts:434passed, no skips. 
 configuration without device/network/provider probes. The final status-method adapter
 was updated after a missing-field compile failure; no production code changed. Ordinary
 C3 app2,353,280bytes and USB app2,179,088bytes built; remaining matrix entries pending.
+
+Final target matrix passed with exact sdkconfig assertions: ordinary2,353,280bytes,
+USB2,179,088bytes, button-only2,352,128bytes, legacy-local2,423,568bytes. All frozen source
+revisions share the final firmware tree. No new UX firmware write yet. Independent whole
+branch review cleared the glyph-lifetime issue; code-release deployment controller was
+separately reviewed for effective unit/process/source/socket verification and health-checked
+rollback. Final CI/current-main validation and source-bound deployment remain required.
