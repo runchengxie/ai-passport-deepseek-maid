@@ -13,3 +13,22 @@ No additional vendor request or provider configuration change.
    build-directory concurrency; split commands below session execution limits.
 4. Independent review, current-target checks, PR integration, verify main and any deployment,
    clean only this task. Hardware acceptance and unverified claims remain explicit.
+
+## Execution checkpoint
+
+The merged diagnostic10ee96e was installed after a fresh8MiB verified backup. A finite
+315.002s capture retained62numeric heartbeats and173heap-check entry markers, no retained
+panic/corrupt-heap/ROM-boot header or exact integrity-abort detail; terminal settings restored.
+Owner confirmed3offline fixed-reply rounds, interruption/retry, sleep and visual restoration.
+Capture was intentionally stopped (signal), not a completed600s/8h acceptance. Ordinary10ee96e
+was restored after a second fresh complete backup, app-only readback and protected-region
+checks. Original live backend resumed. These checkpoints do not resolve earlier corruption.
+
+Initial backend38focused tests passed. Full first pass found2test adapters with stale UI
+fields/menu count:418passed,13optional skips; updated adapters preserve production method
+extraction. Real-LVGL review/sleep4tests passed. Independent review identified dynamic glyph
+replacement could invalidate retained text across turns. Fix: scope review to current turn,
+clear at Listening/user-STT before menu guards, and show NoReply if subsequent turn fails.
+No second glyph cache/pool allocation. Regression failed before invalidation and passed after.
+Production20px basic font is now linked in review probe; both locale/truncation footers checked.
+New local-WebSocket test verifies provider503error mapping, redaction and next-turn recovery.

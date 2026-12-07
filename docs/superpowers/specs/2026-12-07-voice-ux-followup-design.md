@@ -17,7 +17,10 @@ voice configuration, token limits, 24-second live speech bounds and physical vol
 - Classify provider timeout, unavailable service and authentication/quota rejection into
   fixed localized codes; keep unknown errors generic and never transmit exception details.
   Device Wi-Fi/backend transport failures remain local and distinct from provider errors.
-- Add a settings entry to review the last assistant reply on static UTF-8-safe pages.
+- Add a settings entry to review the current turn's assistant reply on static UTF-8-safe pages.
+  Starting another recording or receiving user/STT text clears it before cache replacement;
+  this is per-turn review, not persistent history. This avoids retaining another glyph cache
+  in C3 RAM and prevents stale text after a failed next turn.
   Preserve short volume keys and long max/mute gestures outside settings. Review remains
   a menu state (wake inhibited); UP/DOWN pages, OK returns to settings. Retain at most
   1024 bytes, truncate on codepoint boundaries, show a truncation hint, never persist text.

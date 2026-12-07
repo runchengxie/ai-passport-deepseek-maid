@@ -51,3 +51,42 @@ def test_provider_failures_are_classified_without_transmitting_diagnostics():
             assert request_message(expected, locale) != request_message('request_failed', locale)
     assert provider_error_code(TimeoutError('PRIVATE_PROVIDER_DETAIL')) == 'provider_timeout'
     assert provider_error_code(ValueError('PRIVATE_PROVIDER_DETAIL')) == 'request_failed'
+
+
+async def test_server_exports_safe_provider_error_and_allows_next_turn():
+    import asyncio
+    import json
+    from websockets.asyncio.client import connect
+    from passport_assistant.server import serve
+    from passport_assistant.config import Config
+    from passport_assistant.realtime import RealtimeFailure
+    from test_auth import TOKEN
+    from test_protocol import HELLO
+
+    class Provider:
+        calls = 0
+        async def respond(self, session):
+            self.calls += 1
+            if self.calls == 1:
+                raise RealtimeFailure('http_503')
+            yield {'type':'tts','state':'start'}
+            yield {'type':'tts','state':'stop'}
+
+    provider = Provider()
+    async with serve(Config('127.0.0.1',0,TOKEN),provider) as server:
+        port=server.sockets[0].getsockname()[1]
+        async with connect(f'ws://127.0.0.1:{port}/xiaozhi/v1/',additional_headers={'Authorization':f'Bearer {TOKEN}'}) as ws:
+            await ws.send(json.dumps(HELLO));await ws.recv()
+            for _ in range(2):
+                await ws.send('{"type":"listen","state":"start"}')
+                await ws.send(b'mock-opus')
+                await ws.send('{"type":"listen","state":"stop"}')
+                event=json.loads(await asyncio.wait_for(ws.recv(),2))
+                if provider.calls == 1:
+                    assert event['code']=='provider_unavailable'
+                    assert 'http_503' not in json.dumps(event)
+                else:
+                    assert event['type']=='tts' and event['state']=='start'
+                final=json.loads(await asyncio.wait_for(ws.recv(),2))
+                assert final['type']=='tts' and final['state']=='stop'
+    assert provider.calls==2

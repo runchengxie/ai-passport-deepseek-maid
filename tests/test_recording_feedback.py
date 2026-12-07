@@ -10,6 +10,7 @@ def test_recording_guidance_only_on_recording_entry_and_uses_current_locale(tmp_
         'void LocalDisplay::SetChatMessage(const char* role, const char* content)', 1)
     compile_run(tmp_path, r'''
 #include "local_terminal/catalog.h"
+#include "local_terminal/reply_review.h"
 #include "local_terminal/companion_state.h"
 #include <cassert>
 #include <cstring>
@@ -25,6 +26,7 @@ struct Scene {void Set(CompanionPhase,bool){}};
 struct SpiLcdDisplay {std::string hint,status;int updates=0;
  void SetStatus(const char*s){status=s;}void SetChatMessage(const char*,const char*s){hint=s;++updates;}};
 class LocalDisplay:public SpiLcdDisplay {public:
+ ReplyReview reply_;
  std::string last_status_;bool menu_=false,zh_=false,has_reply_=false,transient_hint_=false;
  CompanionPhase phase_=CompanionPhase::Idle;Scene*scene_=nullptr;
  void SetStatus(const char*);void SetChatMessage(const char*,const char*);void PlaceSubtitle(){};
@@ -50,8 +52,10 @@ int main(){LocalDisplay d;
  d.SetStatus(Lang::Strings::SPEAKING);
  d.SetStatus(LocalText(LocalKey::Cancelling,true));
  d.SetStatus(Lang::Strings::STANDBY);assert(d.hint=="A real reply");
+ assert(!d.reply_.Text().empty());
  auto updates=d.updates;d.menu_=true;
  d.SetStatus(Lang::Strings::LISTENING);assert(d.updates==updates);
+ assert(d.reply_.Text().empty());
 }
 ''')
 

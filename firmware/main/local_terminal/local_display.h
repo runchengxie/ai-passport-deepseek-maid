@@ -163,6 +163,9 @@ public:
         }
     }
     void SetStatus(const char* status) override {
+        // Review is scoped to this turn. Later STT batches replace C3 glyph storage.
+        if (status && std::strcmp(status, Lang::Strings::LISTENING) == 0)
+            reply_.Set("");
         last_status_ = status ? status : "";
         if (menu_)
             return;
@@ -220,6 +223,8 @@ public:
         scene_->Set(phase_, zh_);
     }
     void SetChatMessage(const char* role, const char* content) override {
+        if (role && std::strcmp(role, "user") == 0)
+            reply_.Set("");
         if (role && std::strcmp(role, "assistant") == 0 && content && *content)
             reply_.Set(content);
         if (menu_)
