@@ -32,3 +32,21 @@ before PR/integration. No diagnostic installation is implied by a successful bui
   and must restore ordinary firmware after the finite experiment. Ordinary-timing long-run
   acceptance remains open until a repeat capture is clean; a clean run alone cannot prove a fix.
 - No battery conclusion without a meter; no new wake model without a compatible licensed artifact.
+
+## Execution record
+
+Parser RED: two added tests failed for the missing periodic stage and fault counters.
+GREEN: six focused tests passed. Full ordinary host suite: 411 passed, 15 optional
+artifact-dependent skips. Vendor tests: 83 run, 27 skipped, no failures. Format and
+whitespace checks passed. Ten offline real-host-codec batches completed 10,000 turns
+with all generators and codec owners finalized; see paired runtime reports.
+
+The source ownership audit is recorded in docs/runtime-refactoring.md and its Chinese
+translation, including decisions to retain existing asynchronous resource release and
+not add a pool/shrink stacks based on unmeasured assumptions. Source inspection corrected
+an initial description: the standalone wake callback ignores the word and copies only
+its arm token/timestamp into scheduled work. No root-cause fix is claimed.
+
+Initial independent review found no Critical/Important issue; the minor Kconfig help
+omission was fixed in 10ee96e. Full final-diff review and target builds remain required
+before integration. No new device write, provider call or production configuration change.
