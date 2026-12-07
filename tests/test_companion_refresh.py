@@ -6,6 +6,7 @@ def test_recording_label_updates_once_per_second_but_animation_stays_five_fps(tm
     compile_run(tmp_path, r'''
 #include "local_terminal/companion_state.h"
 #include "local_terminal/catalog.h"
+#include "local_terminal/reply_review.h"
 #include <cassert>
 #include <cstdint>
 unsigned now=0,labels=0,images=0;
@@ -40,6 +41,7 @@ def test_error_status_cannot_be_overwritten_by_stale_recording_clock(tmp_path):
     compile_run(tmp_path,r'''
 #include "local_terminal/companion_state.h"
 #include "local_terminal/catalog.h"
+#include "local_terminal/reply_review.h"
 #include <cassert>
 #include <string>
 #include <cstring>
@@ -56,6 +58,7 @@ struct Scene{void Set(CompanionPhase p,bool){
 }};
 struct DisplayLockGuard{template<class T>DisplayLockGuard(T*){}};
 class LocalDisplay:public SpiLcdDisplay{public:
+ ReplyReview reply_;
  std::string last_status_;bool menu_=false,zh_=false,transient_hint_=false;
  CompanionPhase phase_=CompanionPhase::Idle;
  std::unique_ptr<Scene>scene_=std::make_unique<Scene>();
