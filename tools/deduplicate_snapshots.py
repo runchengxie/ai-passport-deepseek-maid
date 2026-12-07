@@ -23,6 +23,21 @@ def sync_directory(path):
         os.close(fd)
 
 
+def sync_filesystem(path):
+    """Commit new object files in one Linux filesystem barrier before catalog publication."""
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        sync = libc.syncfs
+        sync.argtypes = (ctypes.c_int,)
+        sync.restype = ctypes.c_int
+        if sync(fd):
+            error = ctypes.get_errno()
+            raise OSError(error, os.strerror(error), str(path))
+    finally:
+        os.close(fd)
+
+
 def publish_directory(source, destination):
     """Linux no-replace rename: even a newly appeared empty directory is protected."""
     libc = ctypes.CDLL(None, use_errno=True)
@@ -158,7 +173,6 @@ def migrate(root, index, expected, store):
                         raise ValueError('Archive payload differs')
                     if output:
                         output.flush()
-                        os.fsync(output.fileno())
                 finally:
                     if output:
                         output.close()
@@ -177,6 +191,7 @@ def migrate(root, index, expected, store):
         sync_directory(directory)
     sync_directory(store / 'objects')
     sync_directory(store / 'manifests')
+    sync_filesystem(store)
     save_json(store / 'catalog.json', {'schema': 1, 'format': 'sha256-gzip-files-v1',
               'source_index_sha256': expected, 'snapshots': records})
     sync_directory(store)

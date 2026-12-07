@@ -154,3 +154,32 @@ def test_bound_metadata_hashes_the_same_bytes_it_parses(tmp_path, monkeypatch):
     # A second text read after checksum verification would see unbound data.
     monkeypatch.setattr(Path, 'read_text', lambda *args, **kwargs: '{"approved":false}')
     assert dedup.read_bound(path, checksum) == {'approved': True}
+
+
+def test_migration_requires_durability_barrier_before_catalog(history, monkeypatch):
+    calls = []
+    original_sync, original_save = dedup.sync_filesystem, dedup.save_json
+
+    def sync(path):
+        assert not (path/'catalog.json').exists()
+        original_sync(path)
+        calls.append('objects_durable')
+
+    def save(path, data):
+        assert calls == ['objects_durable']
+        original_save(path, data)
+
+    monkeypatch.setattr(dedup, 'sync_filesystem', sync)
+    monkeypatch.setattr(dedup, 'save_json', save)
+    store, checksum = convert(history)
+    assert dedup.verify(store, checksum)['snapshots'] == 2
+
+
+def test_failed_durability_barrier_never_publishes_catalog(history, monkeypatch):
+    def fail(path):
+        raise OSError('simulated flush failure')
+    monkeypatch.setattr(dedup, 'sync_filesystem', fail)
+    with pytest.raises(OSError):
+        convert(history)
+    assert not (history[0]/'archives/deduplicated/catalog.json').exists()
+    assert all(Path(record['archive']).exists() for record in history[2])
