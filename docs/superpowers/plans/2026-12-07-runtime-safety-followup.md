@@ -64,3 +64,11 @@ over the variant default. It is marked not-for-installation externally; a correc
 Whole-branch independent review through 4eefe67 found no outstanding findings; final
 remote checks pass on that head against unchanged main 22282b1. Firmware directory tree
 4fe392828f2f99055c1084e25bcb69f0cd4fa4ad is identical to compiled source 10ee96e.
+
+Final target matrix passed: ordinary WakeNet app 2,350,800 bytes; LIGHT/heap-check
+diagnostic app 2,354,160 bytes; USB WakeNet app 2,176,592 bytes; corrected button-only
+app 2,349,680 bytes. Each frozen sdkconfig was checked for expected wake/USB/heap-check/
+poisoning settings. All four exact source revisions resolve to the same firmware tree
+4fe392828f2f99055c1084e25bcb69f0cd4fa4ad. External validated-matrix-v1.json excludes
+the rejected button artifact. These are compilation/configuration checks only; no new
+firmware was flashed and no new hardware stability pass is claimed.
