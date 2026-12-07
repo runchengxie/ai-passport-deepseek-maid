@@ -2,7 +2,9 @@
 
 [简体中文](runtime-stability.zh-CN.md)
 
-The diagnostic device passed three owner-operated live rounds, including interruption and the next reply, followed by a backend restart and another successful reply. The retained record contained 90 fixed heap-check entry markers, no exact integrity-abort detail and no retained panic/corrupt-heap header at that checkpoint. **The earlier restart was not reproduced; its cause is still unknown.** LIGHT poisoning and checks change timing, and a marker is printed before its check, so this is not proof of a permanent fix or of every check completing.
+**The latest eight-hour ordinary-firmware capture failed stability acceptance: it contains a Store access fault and a subsequent ROM boot header. The corrupting writer is still unknown.** See the completed observation below.
+
+At an earlier diagnostic checkpoint, the device passed three owner-operated live rounds, including interruption and the next reply, followed by a backend restart and another successful reply. The retained record contained 90 fixed heap-check entry markers, no exact integrity-abort detail and no retained panic/corrupt-heap header at that checkpoint. **The earlier restart was not reproduced in that short checkpoint; its cause remained unknown.** LIGHT poisoning and checks change timing, and a marker is printed before its check, so this is not proof of a permanent fix or of every check completing.
 
 ## Automated host experiment
 
