@@ -7,16 +7,48 @@
 #include "companion_scene.h"
 #include "display/lcd_display.h"
 #include "power_policy.h"
+#include "reply_review.h"
 #include "settings.h"
 #include "voices.h"
 
 class LocalDisplay : public SpiLcdDisplay {
     bool zh_ = false, menu_ = false, has_reply_ = false, transient_hint_ = false;
-    bool power_save_ = false;
+    bool power_save_ = false, reviewing_ = false;
+    ReplyReview reply_;
     int selection_ = 0;
     std::string last_status_;
     CompanionPhase phase_ = CompanionPhase::Idle;
     std::unique_ptr<CompanionScene> scene_;
+
+    bool ReviewFits(std::string_view text) const {
+        const auto* font = lv_obj_get_style_text_font(chat_message_label_, LV_PART_MAIN);
+        if (!font)
+            return false;
+        const auto letter_space =
+            lv_obj_get_style_text_letter_space(chat_message_label_, LV_PART_MAIN);
+        const auto line_space = lv_obj_get_style_text_line_space(chat_message_label_, LV_PART_MAIN);
+        char buffer[ReplyReview::kMaxBytes + 1];
+        std::memcpy(buffer, text.data(), text.size());
+        buffer[text.size()] = 0;
+        lv_point_t measured;
+        lv_text_get_size(&measured, buffer, font, letter_space, line_space, 206, LV_TEXT_FLAG_NONE);
+        return measured.y <= 148 - 2 * (font->line_height + std::max<int>(0, line_space));
+    }
+    void RenderReview() {
+        SpiLcdDisplay::SetStatus(LocalText(LocalKey::ReviewReply, zh_));
+        DisplayLockGuard lock(this);
+        std::string text(reply_.Page([this](std::string_view value) { return ReviewFits(value); }));
+        if (text.empty())
+            text = LocalText(LocalKey::NoReply, zh_);
+        text += "\n";
+        text += LocalText(LocalKey::ReviewHint, zh_);
+        if (reply_.Truncated()) {
+            text += "\n";
+            text += LocalText(LocalKey::ReplyTruncated, zh_);
+        }
+        lv_label_set_text(chat_message_label_, text.c_str());
+        PlaceSubtitle();
+    }
 
     void PlaceSubtitle() {
         if (!bottom_bar_ || !chat_message_label_)
@@ -109,10 +141,11 @@ public:
     static constexpr int kWifiSelection = 3 + kHasWake;
 #endif
 #if CONFIG_LOCAL_USB_TRANSPORT
-    static constexpr int kMenuItems = kWifiSelection + 1;
+    static constexpr int kReviewSelection = kWifiSelection;
 #else
-    static constexpr int kMenuItems = kWifiSelection + 2;
+    static constexpr int kReviewSelection = kWifiSelection + 1;
 #endif
+    static constexpr int kMenuItems = kReviewSelection + 2;
 #if CONFIG_LOCAL_STANDALONE
     void SetPowerSaveMode(bool enabled) override {
         DisplayLockGuard lock(this);
@@ -130,6 +163,9 @@ public:
         }
     }
     void SetStatus(const char* status) override {
+        // Review is scoped to this turn. Later STT batches replace C3 glyph storage.
+        if (status && std::strcmp(status, Lang::Strings::LISTENING) == 0)
+            reply_.Set("");
         last_status_ = status ? status : "";
         if (menu_)
             return;
@@ -187,6 +223,10 @@ public:
         scene_->Set(phase_, zh_);
     }
     void SetChatMessage(const char* role, const char* content) override {
+        if (role && std::strcmp(role, "user") == 0)
+            reply_.Set("");
+        if (role && std::strcmp(role, "assistant") == 0 && content && *content)
+            reply_.Set(content);
         if (menu_)
             return;
         // Real content supersedes any temporary status guidance, including errors.
@@ -206,6 +246,7 @@ public:
         }
     }
     void OpenMenu() {
+        reviewing_ = false;
         menu_ = true;
         selection_ = 0;
         if (scene_) {
@@ -214,7 +255,29 @@ public:
         }
         Render();
     }
+    bool ReviewActive() const { return reviewing_; }
+    void OpenReview() {
+        reviewing_ = true;
+        reply_.First();
+        RenderReview();
+    }
+    void EndReview() {
+        reviewing_ = false;
+        Render();
+    }
     void MoveMenu(int d) {
+        if (reviewing_) {
+            {
+                DisplayLockGuard lock(this);
+                auto fits = [this](std::string_view value) { return ReviewFits(value); };
+                if (d > 0)
+                    reply_.Next(fits);
+                else
+                    reply_.Previous(fits);
+            }
+            RenderReview();
+            return;
+        }
         selection_ = (selection_ + d + kMenuItems) % kMenuItems;
         Render();
     }
@@ -244,6 +307,7 @@ public:
         Render();
     }
     void CloseMenu() {
+        reviewing_ = false;
         menu_ = false;
         has_reply_ = false;
         transient_hint_ = false;
@@ -260,17 +324,17 @@ public:
         const auto voice = LocalVoices::ValidOrDefault(
             settings.GetString("voice", LocalVoices::kDefaultVoice).c_str());
         const auto style = settings.GetString("voice_style", LocalVoices::kDefaultStyle);
-        const LocalKey keys[] = {LocalKey::Language, LocalKey::Voice,      LocalKey::Style,
+        const LocalKey keys[] = {LocalKey::Language,    LocalKey::Voice,      LocalKey::Style,
 #if CONFIG_USE_ESP_WAKE_WORD
                                  LocalKey::Wake,
 #endif
 #if CONFIG_LOCAL_STANDALONE
-                                 LocalKey::AutoStop, LocalKey::ScreenIdle,
+                                 LocalKey::AutoStop,    LocalKey::ScreenIdle,
 #endif
 #if !CONFIG_LOCAL_USB_TRANSPORT
                                  LocalKey::Wifi,
 #endif
-                                 LocalKey::Back};
+                                 LocalKey::ReviewReply, LocalKey::Back};
         std::string text;
         // Static pages keep the selected setting visible without timed scrolling.
         constexpr int kPageRows = 4;

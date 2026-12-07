@@ -20,15 +20,15 @@ struct SpiLcdDisplay {std::string text;void SetStatus(const char*){}
 struct DisplayLockGuard {DisplayLockGuard(void*){}};
 class LocalDisplay:public SpiLcdDisplay {public:
  bool zh_=false;int selection_=0;void* scene_=nullptr;
- static constexpr int kMenuItems=8,kAutoStopSelection=4,kScreenSelection=5;
+ static constexpr int kMenuItems=9,kAutoStopSelection=4,kScreenSelection=5;
  void PlaceSubtitle(){}void Render();
 };
 ''' + render+r'''
 int main(){LocalDisplay d;
- for(bool zh:{false,true})for(int i=0;i<8;++i){d.zh_=zh;d.selection_=i;d.Render();
+ for(bool zh:{false,true})for(int i=0;i<9;++i){d.zh_=zh;d.selection_=i;d.Render();
  assert(std::count(d.text.begin(),d.text.end(),'\n')<=4);
  assert(std::count(d.text.begin(),d.text.end(),'>')==1);
- if(i==7)assert(d.text.find(LocalText(LocalKey::Back,zh))!=std::string::npos);
+ if(i==8)assert(d.text.find(LocalText(LocalKey::Back,zh))!=std::string::npos);
  if(i==0)assert(d.text.find(LocalText(LocalKey::Language,zh))!=std::string::npos);
  }
 }
