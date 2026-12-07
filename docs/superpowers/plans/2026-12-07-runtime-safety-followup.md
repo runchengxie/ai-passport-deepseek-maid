@@ -1,0 +1,34 @@
+# Runtime safety follow-up
+
+User scope: explore memory safety, buffer ownership, cancellation, allocation churn,
+display scheduling, repeatable long tests, and the previously requested user experience work.
+Routine implementation choices are delegated by the owner; no new provider or wake-model request.
+
+## First deliverable: evidence before speculative refactoring
+
+The eight-hour ordinary-firmware capture contains a Store access fault and a new boot.
+Exact source 1f45bfd symbols locate the detection in TLSF free-list operations; this does
+not identify the corrupting writer. Idle periods had no heap-entry checks because the
+existing diagnostic boundaries require user interaction.
+
+Add an optional periodic integrity check to the existing low-priority five-second
+monitor, outside suspended scheduling and audio/UI tasks. Existing diagnostic Kconfig
+remains off in ordinary releases. Export bounded fixed fault-header counts alongside
+heap markers without raw text. Neither marker nor absence of faults establishes stability.
+Update paired runtime documentation with final capture findings.
+
+Validation: failing parser tests then focused/full host suites, vendor tests, affected C3
+ordinary/button/USB builds and a LIGHT diagnostic build. Independent whole-change review
+before PR/integration. No diagnostic installation is implied by a successful build.
+
+## Subsequent investigation and acceptance
+
+- Trace ownership across input PCM, codec worker, pending/in-flight output, cancel generations,
+  WakeNet release/rearm, and glyph/display updates. Reproduce a defect before changing ownership.
+- Do not shrink the 24 KiB codec stack below observed usage or enable the CPU-heavy bounded renderer.
+- Keep reply-length, localized error distinctions, subtitle review and startup diagnostics as
+  separately testable changes; preserve token/audio budgets and button volume behavior.
+- A replacement diagnostic capture needs a fresh full backup and guarded app-only write,
+  and must restore ordinary firmware after the finite experiment. Ordinary-timing long-run
+  acceptance remains open until a repeat capture is clean; a clean run alone cannot prove a fix.
+- No battery conclusion without a meter; no new wake model without a compatible licensed artifact.

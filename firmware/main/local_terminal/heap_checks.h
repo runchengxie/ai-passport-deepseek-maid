@@ -41,12 +41,16 @@ enum class Stage : unsigned {
     WakeNetAfterDestroy = 305,
     ModelBeforeDeinit = 306,
     ModelAfterDeinit = 307,
+    MonitorPeriodic = 400,
 };
 
 inline void Check(Stage stage) {
 #if CONFIG_LOCAL_HEAP_CHECKS
     const char* label = "unknown";
     switch (stage) {
+        case Stage::MonitorPeriodic:
+            label = "monitor_periodic";
+            break;
         case Stage::CaptureBeforeDisable:
             label = "capture_before_disable";
             break;
