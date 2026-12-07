@@ -51,9 +51,12 @@ def plain(path):
 
 def read_bound(path, expected):
     path = plain(path)
-    if not HEX.fullmatch(expected) or digest(path) != expected:
+    if not path.is_file():
+        raise ValueError('Expected regular metadata file')
+    payload = path.read_bytes()
+    if not HEX.fullmatch(expected) or hashlib.sha256(payload).hexdigest() != expected:
         raise ValueError('Unapproved or changed metadata')
-    return json.loads(path.read_text())
+    return json.loads(payload)
 
 
 def entries(data):

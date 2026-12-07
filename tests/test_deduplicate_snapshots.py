@@ -145,3 +145,12 @@ def test_restore_syncs_final_file_metadata_and_directories_before_publication(hi
     monkeypatch.setattr(dedup, 'publish_directory', publish)
     dedup.restore(store, checksum, source, parent/'result')
     assert inventory(parent/'result') == expected
+
+
+def test_bound_metadata_hashes_the_same_bytes_it_parses(tmp_path, monkeypatch):
+    path = tmp_path/'metadata.json'
+    path.write_text('{"approved":true}')
+    checksum = dedup.digest(path)
+    # A second text read after checksum verification would see unbound data.
+    monkeypatch.setattr(Path, 'read_text', lambda *args, **kwargs: '{"approved":false}')
+    assert dedup.read_bound(path, checksum) == {'approved': True}
