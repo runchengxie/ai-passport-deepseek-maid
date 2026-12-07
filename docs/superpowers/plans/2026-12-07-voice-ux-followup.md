@@ -32,3 +32,9 @@ clear at Listening/user-STT before menu guards, and show NoReply if subsequent t
 No second glyph cache/pool allocation. Regression failed before invalidation and passed after.
 Production20px basic font is now linked in review probe; both locale/truncation footers checked.
 New local-WebSocket test verifies provider503error mapping, redaction and next-turn recovery.
+
+Final full host suite with all retained optional artifacts:434passed, no skips. Vendor
+83run/27skipped passed; actual offline doctor JSON export passed on existing machine
+configuration without device/network/provider probes. The final status-method adapter
+was updated after a missing-field compile failure; no production code changed. Ordinary
+C3 app2,353,280bytes and USB app2,179,088bytes built; remaining matrix entries pending.
