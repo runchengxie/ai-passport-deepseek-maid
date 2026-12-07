@@ -160,7 +160,7 @@ def migrate(root, index, expected, store):
                     os.chmod(temporary, 0o600)
                 checksum, count = hashlib.sha256(), 0
                 try:
-                    compressor = gzip.GzipFile(filename='', mode='wb', fileobj=output, mtime=0) if output else None
+                    compressor = gzip.GzipFile(filename='', mode='wb', fileobj=output, mtime=0, compresslevel=3) if output else None
                     with tar.extractfile(member) as source:
                         while chunk := source.read(1024 * 1024):
                             checksum.update(chunk)
