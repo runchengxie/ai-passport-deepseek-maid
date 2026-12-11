@@ -18,7 +18,7 @@ The host probe uses actual pinned LVGL 9.5.0 and the production `CompanionFrames
 | Five-fps animation, scrolling subtitle | 5,032,644 | 5,932 | 108,119 |
 | Animation and scrolling, nearest sampling | 5,032,644 | 5,932 | 95,538 |
 
-Initial display refresh is excluded. Animation cases load 50 frames. Decoder work took a median 1,819–1,941 µs across each animation case; it is a small portion of this host workload. Clipping the subtitle reduced transferred pixels by about 74.6% in this fixture. This does not establish a 74.6% reduction in device CPU, energy or SPI traffic. The synchronous host flush has no SPI latency, DMA contention, real font loading, audio or RTOS scheduling. Nearest sampling changes edge quality and is not enabled by the firmware experiment.
+Initial display refresh is excluded. Animation cases load 50 frames. Decoder work took a median 1,742–1,857 µs across each animation case; it is a small portion of this host workload. Clipping the subtitle reduced transferred pixels by about 74.6% in this fixture. This does not establish a 74.6% reduction in device CPU, energy or SPI traffic. The synchronous host flush has no SPI latency, DMA contention, real font loading, audio or RTOS scheduling. Nearest sampling changes edge quality and is not enabled by the firmware experiment.
 
 ## Default-off device experiment
 
