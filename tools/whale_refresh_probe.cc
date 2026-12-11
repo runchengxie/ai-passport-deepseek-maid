@@ -55,7 +55,7 @@ int main(int argc, char **argv) {
     auto *image = lv_image_create(scene);
     CompanionFrames frames;
     assert(frames.Initialize());
-    std::array<uint8_t, 96 * 112 * 3> source{};
+    alignas(uint16_t) std::array<uint8_t, 96 * 112 * 3> source{};
     assert(frames.Load(0, 0, reinterpret_cast<uint16_t *>(source.data()),
                        source.data() + 96 * 112 * 2));
     lv_image_dsc_t descriptor{};
