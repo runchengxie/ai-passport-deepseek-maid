@@ -63,7 +63,12 @@ class LocalDisplay : public SpiLcdDisplay {
         lv_obj_set_style_border_width(bottom_bar_, 1, 0);
         lv_obj_set_style_border_color(bottom_bar_, lv_color_hex(0xcfdfed), 0);
         lv_obj_set_size(chat_message_label_, 206, menu_ ? 148 : 54);
-        lv_label_set_long_mode(chat_message_label_, (menu_ || power_save_)
+        bool clip_idle = false;
+#if defined(CONFIG_LOCAL_IDLE_SUBTITLE_CLIP_EXPERIMENT) && \
+    CONFIG_LOCAL_IDLE_SUBTITLE_CLIP_EXPERIMENT
+        clip_idle = phase_ == CompanionPhase::Idle;
+#endif
+        lv_label_set_long_mode(chat_message_label_, (menu_ || power_save_ || clip_idle)
                                                         ? LV_LABEL_LONG_CLIP
                                                         : LV_LABEL_LONG_SCROLL_CIRCULAR);
         lv_obj_align(chat_message_label_, LV_ALIGN_TOP_LEFT, 0, 0);
@@ -210,6 +215,11 @@ public:
         if (scene_) {
             DisplayLockGuard lock(this);
             scene_->Set(phase_, zh_);
+#if defined(CONFIG_LOCAL_IDLE_SUBTITLE_CLIP_EXPERIMENT) && \
+    CONFIG_LOCAL_IDLE_SUBTITLE_CLIP_EXPERIMENT
+            if (previous_phase != phase_)
+                PlaceSubtitle();
+#endif
         }
     }
     void SetEmotion(const char* emotion) override {

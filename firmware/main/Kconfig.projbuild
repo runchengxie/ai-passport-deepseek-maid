@@ -25,6 +25,16 @@ config AI_PASSPORT_BOUNDED_RENDER_EXPERIMENT
         Experimental: validate stack, rendering time and audio concurrency before
         considering normal use. Ordinary images retain the stock renderer.
 
+config LOCAL_IDLE_SUBTITLE_CLIP_EXPERIMENT
+    bool "Stop automatic subtitle scrolling while idle (experiment)"
+    depends on LOCAL_STANDALONE && IDF_TARGET_ESP32C3
+    default n
+    help
+        Keep reply text but stop circular scrolling after returning to idle.
+        Speaking retains scrolling. Read long completed replies through the
+        existing paginated review menu. Compare display CPU and voice behavior
+        on the device before considering normal use. No animation FPS change.
+
 config LOCAL_USB_TRANSPORT
     bool "USB Serial/JTAG local transport (experimental)"
     depends on LOCAL_STANDALONE && ESP_CONSOLE_NONE

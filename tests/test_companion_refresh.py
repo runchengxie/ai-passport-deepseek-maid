@@ -1,3 +1,4 @@
+import pytest
 from test_standalone_terminal import ROOT, compile_run, method
 
 
@@ -35,10 +36,11 @@ int main(){Scene s;s.state_.Set(CompanionPhase::Listening,0);
 ''')
 
 
-def test_error_status_cannot_be_overwritten_by_stale_recording_clock(tmp_path):
+@pytest.mark.parametrize("experiment", [0, 1])
+def test_error_status_cannot_be_overwritten_by_stale_recording_clock(tmp_path, experiment):
     source=(ROOT/'firmware/main/local_terminal/local_display.h').read_text()
     status=method(source,'void SetStatus(const char* status) override').replace(' override','')
-    compile_run(tmp_path,r'''
+    compile_run(tmp_path, f"#define CONFIG_LOCAL_IDLE_SUBTITLE_CLIP_EXPERIMENT {experiment}\n" + r'''
 #include "local_terminal/companion_state.h"
 #include "local_terminal/catalog.h"
 #include "local_terminal/reply_review.h"
@@ -58,6 +60,8 @@ struct Scene{void Set(CompanionPhase p,bool){
 }};
 struct DisplayLockGuard{template<class T>DisplayLockGuard(T*){}};
 class LocalDisplay:public SpiLcdDisplay{public:
+ unsigned subtitle_updates=0;
+ void PlaceSubtitle(){++subtitle_updates;}
  ReplyReview reply_;
  std::string last_status_;bool menu_=false,zh_=false,transient_hint_=false;
  CompanionPhase phase_=CompanionPhase::Idle;
@@ -72,5 +76,10 @@ int main(){LocalDisplay d;d.SetStatus(Lang::Strings::LISTENING);
  d.SetStatus(Lang::Strings::STANDBY);assert(d.phase_==CompanionPhase::Idle);
  d.SetStatus(Lang::Strings::LISTENING);assert(d.phase_==CompanionPhase::Listening);
  d.SetStatus(LocalText(LocalKey::Thinking,false));assert(d.phase_==CompanionPhase::Thinking);
+#if CONFIG_LOCAL_IDLE_SUBTITLE_CLIP_EXPERIMENT
+ assert(d.subtitle_updates>0);
+#else
+ assert(d.subtitle_updates==0);
+#endif
 }
 ''')
