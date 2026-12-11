@@ -98,6 +98,10 @@ def main():
     crop = f'crop={width}:{height}:{x1}:{y1},scale=160:176:force_original_aspect_ratio=decrease:flags=lanczos,pad=192:192:(ow-iw)/2:(oh-ih)/2:color=0x00000000'
     subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-i', str(first),
                     '-frames:v', '1', '-vf', crop, str(poster)], check=True)
+    animation = public / 'whale-idle.webp'
+    subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-c:v', 'libvpx-vp9',
+                    '-i', str(art), '-vf', crop + ',fps=12', '-c:v', 'libwebp_anim',
+                    '-quality', '75', '-loop', '0', str(animation)], check=True)
     for script in ('check', 'test', 'build'):
         subprocess.run(['npm', 'run', script], cwd=work, env=env, check=True)
     shutil.copytree(work / 'dist', output)
