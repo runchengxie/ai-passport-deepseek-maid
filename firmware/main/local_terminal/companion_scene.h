@@ -134,6 +134,9 @@ public:
         timer_ = lv_timer_create(
             [](lv_timer_t* t) { static_cast<CompanionScene*>(lv_timer_get_user_data(t))->Tick(); },
             200, this);
+#if CONFIG_LOCAL_PAGED_SPEECH_EXPERIMENT
+        lv_timer_set_period(timer_, 400);
+#endif
         if (!initially_visible)
             Visible(false);
         Tick();
@@ -158,6 +161,9 @@ public:
         last_seconds_ = ~0U;
         if (state_.Phase() != phase)
             frame_ = 0;
+#if CONFIG_LOCAL_PAGED_SPEECH_EXPERIMENT
+        lv_timer_set_period(timer_, phase == CompanionPhase::Idle ? 400 : 200);
+#endif
         state_.Set(phase, lv_tick_get());
         Tick();
     }

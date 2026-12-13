@@ -60,7 +60,7 @@ inline int esp_partition_read(const esp_partition_t*,size_t at,void* out,size_t 
         run = subprocess.run([str(binary), str(a.pack)], check=True, capture_output=True, text=True)
         trials.append(json.loads(run.stdout))
     report = {'scope': 'Host-only isolated workloads: actual CompanionFrames and LVGL, 4-row synchronous flush, ASCII fixture and no SPI/audio/RTOS. Host timings cannot establish ESP32 CPU savings or battery life. Nearest sampling changes visual quality. No firmware changes.',
-              'lvgl_source_tree_sha256': digest.hexdigest(), 'trials': trials, 'sha256': {str(path.name): hashlib.sha256(path.read_bytes()).hexdigest() for path in (source, Path(__file__), library, config, a.pack, repo/'firmware/main/local_terminal/companion_frames.h', partition_stub, binary)}}
+              'lvgl_source_tree_sha256': digest.hexdigest(), 'trials': trials, 'sha256': {str(path.name): hashlib.sha256(path.read_bytes()).hexdigest() for path in (source, Path(__file__), library, config, a.pack, repo/'firmware/main/local_terminal/companion_frames.h', repo/'firmware/main/local_terminal/reply_review.h', partition_stub, binary)}}
     (output/'report.json').write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps(report, indent=2))
 

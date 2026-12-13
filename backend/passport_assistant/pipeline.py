@@ -1,4 +1,4 @@
-import asyncio
+from .pacing import PlaybackClock
 from .audio import OpusCodec
 from .diagnostics import mark_stage
 
@@ -34,6 +34,7 @@ class Pipeline:
         yield {"type": "tts", "state": "start"}
         yield {"type": "tts", "state": "sentence_start", "text": answer}
         buffer = bytearray()
+        clock = PlaybackClock()
         frames = 0
         mark_stage(session, "synthesis_start")
         with OpusCodec() as codec:
@@ -45,14 +46,14 @@ class Pipeline:
                     frames += 1
                     if frames > 1000:
                         raise ValueError("Speech duration limit reached")
-                    yield codec.encode(bytes(buffer[:1920]))
+                    yield clock.packet(codec.encode(bytes(buffer[:1920])))
                     del buffer[:1920]
                     # Pace delivery so the C3 never accumulates a large audio queue.
-                    await asyncio.sleep(0.06)
+                    await clock.wait()
             if len(buffer) % 2:
                 raise ValueError("Unaligned PCM output")
             if buffer:
-                yield codec.encode(bytes(buffer) + bytes(1920 - len(buffer)))
+                yield clock.packet(codec.encode(bytes(buffer) + bytes(1920 - len(buffer))))
         mark_stage(session, "synthesis_done")
         session.history = (messages + [{"role": "assistant", "content": answer}])[-12:]
         yield {"type": "tts", "state": "stop"}

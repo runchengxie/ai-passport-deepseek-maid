@@ -35,7 +35,9 @@ def test_production_review_layout_with_actual_lvgl(tmp_path):
         pytest.skip('actual LVGL artifact required')
     text = (ROOT/'firmware/main/local_terminal/local_display.h').read_text()
     signatures = [
-        ('    bool ReviewFits(std::string_view text) const', 'bool LocalDisplay::ReviewFits(std::string_view text) const'),
+        ('    void ShowSpeechPage()', 'void LocalDisplay::ShowSpeechPage()'),
+        ('    void UpdateStatusBar(bool update_all = false) override', 'void LocalDisplay::UpdateStatusBar(bool update_all)'),
+        ('    bool ReviewFits(std::string_view text, int height = 0) const', 'bool LocalDisplay::ReviewFits(std::string_view text, int height) const'),
         ('    void RenderReview()', 'void LocalDisplay::RenderReview()'),
         ('    void PlaceSubtitle()', 'void LocalDisplay::PlaceSubtitle()'),
         ('    void OpenReview()', 'void LocalDisplay::OpenReview()'),
@@ -46,7 +48,9 @@ def test_production_review_layout_with_actual_lvgl(tmp_path):
     methods = '\n'.join(method(text,a).replace(a,b,1) for a,b in signatures)
     source = tmp_path/'review.cc'
     source.write_text(r'''
+#define CONFIG_LOCAL_PAGED_SPEECH_EXPERIMENT 1
 #include "lvgl.h"
+#include "companion_state.h"
 extern "C" const lv_font_t font_noto_sans_basic_20_4;
 #include "reply_review.h"
 #include "catalog.h"
@@ -58,13 +62,18 @@ struct DisplayLockGuard {explicit DisplayLockGuard(void*){}};
 struct SpiLcdDisplay {
  lv_obj_t* chat_message_label_=nullptr;
  void SetStatus(const char*){}
+ void UpdateStatusBar(bool){}
  void SetChatMessage(const char*,const char* text){lv_label_set_text(chat_message_label_,text);}
 };
 class LocalDisplay:public SpiLcdDisplay {public:
+ bool paging_=false;
+ uint32_t page_started_=0;
+ CompanionPhase phase_=CompanionPhase::Speaking;
+ void UpdateStatusBar(bool=false);void ShowSpeechPage();
  bool menu_=true,power_save_=false,reviewing_=false,zh_=false,has_reply_=false,transient_hint_=false;
  int selection_=0,renders=0;static constexpr int kMenuItems=9;
  ReplyReview reply_;void* scene_=nullptr;lv_obj_t* bottom_bar_=nullptr;
- bool ReviewFits(std::string_view) const;void RenderReview();void PlaceSubtitle();
+ bool ReviewFits(std::string_view, int = 0) const;void RenderReview();void PlaceSubtitle();
  void OpenReview();void EndReview();void MoveMenu(int);void SetChatMessage(const char*,const char*);
  void Render(){++renders;}
 };
@@ -80,7 +89,22 @@ int main(){
  d.SetChatMessage("assistant",input.c_str());
  assert(std::strcmp(lv_label_get_text(d.chat_message_label_),"settings")==0);
  assert(d.reply_.Text()==input);
- d.OpenReview();assert(d.reviewing_&&d.menu_);
+ d.menu_=false;d.scene_=&d;d.SetChatMessage("assistant",input.c_str());
+ assert(d.paging_ && lv_anim_count_running()==0);
+ std::string pages=lv_label_get_text(d.chat_message_label_);
+ d.power_save_=true;lv_tick_inc(3100);d.UpdateStatusBar();
+ assert(pages==lv_label_get_text(d.chat_message_label_));
+ d.power_save_=false;
+ for(int i=0;i<100 && d.paging_;++i){
+  lv_tick_inc(3100);d.UpdateStatusBar();
+  std::string part=lv_label_get_text(d.chat_message_label_);
+  assert(d.ReviewFits(part,54));pages+=part;
+ }
+ auto flattened=input;std::replace(flattened.begin(),flattened.end(),'\n',' ');
+ assert(!d.paging_ && pages==flattened && d.reply_.Text()==input);
+ d.SetChatMessage("assistant",input.c_str());assert(d.paging_);
+ d.SetChatMessage("system","cancel");assert(!d.paging_);
+ d.menu_=true;d.OpenReview();assert(d.reviewing_&&d.menu_);
  std::string first=lv_label_get_text(d.chat_message_label_);
  for(int i=0;i<100;++i){
   auto* label=d.chat_message_label_;lv_point_t size;

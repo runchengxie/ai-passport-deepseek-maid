@@ -35,6 +35,14 @@ config LOCAL_IDLE_SUBTITLE_CLIP_EXPERIMENT
         existing paginated review menu. Compare display CPU and voice behavior
         on the device before considering normal use. No animation FPS change.
 
+config LOCAL_PAGED_SPEECH_EXPERIMENT
+    bool "Paged speech and adaptive animation (experiment)"
+    depends on LOCAL_STANDALONE && !LOCAL_IDLE_SUBTITLE_CLIP_EXPERIMENT
+    default n
+    help
+        Page assistant subtitles during speech and reduce idle animation
+        frequency. Keep review available for replies that outlast playback.
+
 config LOCAL_USB_TRANSPORT
     bool "USB Serial/JTAG local transport (experimental)"
     depends on LOCAL_STANDALONE && ESP_CONSOLE_NONE

@@ -20,7 +20,22 @@ class LocalDisplay : public SpiLcdDisplay {
     CompanionPhase phase_ = CompanionPhase::Idle;
     std::unique_ptr<CompanionScene> scene_;
 
-    bool ReviewFits(std::string_view text) const {
+#if CONFIG_LOCAL_PAGED_SPEECH_EXPERIMENT
+    bool paging_ = false;
+    uint32_t page_started_ = 0;
+    void ShowSpeechPage() {
+        auto page = reply_.Page([this](std::string_view t) { return ReviewFits(t, 54); });
+        // A newline alone can exceed the two-line box with the production font.
+        // Flatten it for speech only. Manual review retains the original text.
+        std::string line(page);
+        std::replace(line.begin(), line.end(), '\n', ' ');
+        lv_label_set_text(chat_message_label_, line.c_str());
+        page_started_ = lv_tick_get();
+        paging_ = !page.empty() &&
+                  page.data() + page.size() != reply_.Text().data() + reply_.Text().size();
+    }
+#endif
+    bool ReviewFits(std::string_view text, int height = 0) const {
         const auto* font = lv_obj_get_style_text_font(chat_message_label_, LV_PART_MAIN);
         if (!font)
             return false;
@@ -29,9 +44,13 @@ class LocalDisplay : public SpiLcdDisplay {
         const auto line_space = lv_obj_get_style_text_line_space(chat_message_label_, LV_PART_MAIN);
         char buffer[ReplyReview::kMaxBytes + 1];
         std::memcpy(buffer, text.data(), text.size());
+        if (height)
+            std::replace(buffer, buffer + text.size(), '\n', ' ');
         buffer[text.size()] = 0;
         lv_point_t measured;
         lv_text_get_size(&measured, buffer, font, letter_space, line_space, 206, LV_TEXT_FLAG_NONE);
+        if (height)
+            return measured.y <= height;
         return measured.y <= 148 - 2 * (font->line_height + std::max<int>(0, line_space));
     }
     void RenderReview() {
@@ -67,6 +86,9 @@ class LocalDisplay : public SpiLcdDisplay {
 #if defined(CONFIG_LOCAL_IDLE_SUBTITLE_CLIP_EXPERIMENT) && \
     CONFIG_LOCAL_IDLE_SUBTITLE_CLIP_EXPERIMENT
         clip_idle = phase_ == CompanionPhase::Idle;
+#endif
+#if CONFIG_LOCAL_PAGED_SPEECH_EXPERIMENT
+        clip_idle = phase_ == CompanionPhase::Idle || has_reply_;
 #endif
         lv_label_set_long_mode(chat_message_label_, (menu_ || power_save_ || clip_idle)
                                                         ? LV_LABEL_LONG_CLIP
@@ -122,15 +144,26 @@ public:
         InitializeCompanion();
     }
     bool MenuActive() const { return menu_; }
-#if CONFIG_LOCAL_USB_TRANSPORT
+#if CONFIG_LOCAL_USB_TRANSPORT || CONFIG_LOCAL_PAGED_SPEECH_EXPERIMENT
     void UpdateStatusBar(bool update_all = false) override {
         SpiLcdDisplay::UpdateStatusBar(update_all);
         DisplayLockGuard lock(this);
+#if CONFIG_LOCAL_PAGED_SPEECH_EXPERIMENT
+        if (paging_ && !menu_ && !power_save_ && phase_ == CompanionPhase::Speaking &&
+            lv_tick_elaps(page_started_) >= 3000) {
+            if (reply_.Next([this](std::string_view t) { return ReviewFits(t, 54); }))
+                ShowSpeechPage();
+            else
+                paging_ = false;
+        }
+#endif
+#if CONFIG_LOCAL_USB_TRANSPORT
         if (network_label_ && status_label_) {
             lv_obj_set_style_text_font(network_label_,
                                        lv_obj_get_style_text_font(status_label_, LV_PART_MAIN), 0);
             lv_label_set_text(network_label_, LocalText(LocalKey::UsbMode, zh_));
         }
+#endif
     }
 #endif
 #if CONFIG_USE_ESP_WAKE_WORD
@@ -169,8 +202,13 @@ public:
     }
     void SetStatus(const char* status) override {
         // Review is scoped to this turn. Later STT batches replace C3 glyph storage.
-        if (status && std::strcmp(status, Lang::Strings::LISTENING) == 0)
+        if (status && std::strcmp(status, Lang::Strings::LISTENING) == 0) {
+#if CONFIG_LOCAL_PAGED_SPEECH_EXPERIMENT
+            paging_ = false;
+            has_reply_ = false;
+#endif
             reply_.Set("");
+        }
         last_status_ = status ? status : "";
         if (menu_)
             return;
@@ -233,6 +271,9 @@ public:
         scene_->Set(phase_, zh_);
     }
     void SetChatMessage(const char* role, const char* content) override {
+#if CONFIG_LOCAL_PAGED_SPEECH_EXPERIMENT
+        paging_ = false;
+#endif
         if (role && std::strcmp(role, "user") == 0)
             reply_.Set("");
         if (role && std::strcmp(role, "assistant") == 0 && content && *content)
@@ -247,6 +288,10 @@ public:
         if (scene_) {
             DisplayLockGuard lock(this);
             PlaceSubtitle();
+#if CONFIG_LOCAL_PAGED_SPEECH_EXPERIMENT
+            if (chat_message_label_ && std::strcmp(role, "assistant") == 0 && content && *content)
+                ShowSpeechPage();
+#endif
         }
     }
     void ClearChatMessages() override {
@@ -256,6 +301,9 @@ public:
         }
     }
     void OpenMenu() {
+#if CONFIG_LOCAL_PAGED_SPEECH_EXPERIMENT
+        paging_ = false;
+#endif
         reviewing_ = false;
         menu_ = true;
         selection_ = 0;

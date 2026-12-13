@@ -13,6 +13,7 @@ import tomllib
 from websockets.asyncio.client import connect as websocket_connect
 from websockets.exceptions import InvalidStatus
 
+from .pacing import PlaybackClock
 from .audio import OpusCodec
 from .voices import valid_voice, valid_style
 from .search import SEARCH_TOOL, SearchFailure
@@ -355,11 +356,12 @@ async def playback(audio, text, label):
     yield {'type': 'stt', 'text': label}
     yield {'type': 'tts', 'state': 'start'}
     yield {'type': 'tts', 'state': 'sentence_start', 'text': text or '[AI-generated voice]'}
+    clock = PlaybackClock()
     with OpusCodec() as codec:
         for start in range(0, len(audio), 1920):
             frame = audio[start:start + 1920]
-            yield codec.encode(frame + bytes(1920 - len(frame)))
-            await asyncio.sleep(0.06)
+            yield clock.packet(codec.encode(frame + bytes(1920 - len(frame))))
+            await clock.wait()
     yield {'type': 'tts', 'state': 'stop'}
 
 
