@@ -14,6 +14,7 @@ import tomllib
 from websockets.asyncio.client import connect as websocket_connect
 from websockets.exceptions import InvalidStatus
 
+from .pacing import PlaybackClock
 from .audio import OpusCodec
 from .realtime import RealtimeFailure
 
@@ -71,10 +72,11 @@ class LiveVoiceClient:
         yield {'type': 'tts', 'state': 'start'}
         yield {'type': 'tts', 'state': 'sentence_start', 'text': text}
         async with aclosing(self.pcm_frames(text)) as frames:
+            clock = PlaybackClock()
             with OpusCodec() as codec:
                 async for frame in frames:
-                    yield codec.encode(frame)
-                    await asyncio.sleep(.06)
+                    yield clock.packet(codec.encode(frame))
+                    await clock.wait()
         yield {'type': 'tts', 'state': 'stop'}
 
     @staticmethod

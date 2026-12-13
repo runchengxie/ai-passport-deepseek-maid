@@ -1,6 +1,7 @@
 // Host workload experiment against actual LVGL. No device timing claims.
 #include "companion_frames.h"
 #include "companion_layout.h"
+#include "reply_review.h"
 #include <array>
 #include <cassert>
 #include <chrono>
@@ -30,14 +31,18 @@ int main(int argc, char **argv) {
   struct Case {
     const char *name;
     bool animate, scroll, antialias;
+    unsigned interval = 200;
+    bool paginate = false;
   };
   const Case cases[] = {{"static_clip", false, false, true},
                         {"static_scroll", false, true, true},
                         {"animation_clip", true, false, true},
                         {"animation_scroll", true, true, true},
-                        {"animation_scroll_nearest", true, true, false}};
+                        {"animation_scroll_nearest", true, true, false},
+                        {"idle_clip_400", true, false, true, 400},
+                        {"speech_pages", true, false, true, 200, true}};
   puts("[");
-  for (unsigned c = 0; c < 5; ++c) {
+  for (unsigned c = 0; c < std::size(cases); ++c) {
     lv_init();
     auto *display = lv_display_create(240, 320);
     lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB565);
@@ -81,6 +86,20 @@ int main(int argc, char **argv) {
     lv_label_set_long_mode(label, cases[c].scroll
                                       ? LV_LABEL_LONG_SCROLL_CIRCULAR
                                       : LV_LABEL_LONG_CLIP);
+    ReplyReview reply;
+    auto fits = [label](std::string_view part) {
+      lv_point_t size;
+      lv_text_get_size(&size, std::string(part).c_str(),
+                       lv_obj_get_style_text_font(label, LV_PART_MAIN),
+                       lv_obj_get_style_text_letter_space(label, LV_PART_MAIN),
+                       lv_obj_get_style_text_line_space(label, LV_PART_MAIN),
+                       206, LV_TEXT_FLAG_NONE);
+      return size.y <= 54;
+    };
+    if (cases[c].paginate) {
+      reply.Set(lv_label_get_text(label));
+      lv_label_set_text(label, std::string(reply.Page(fits)).c_str());
+    }
     lv_refr_now(display);
     flushes = pixels = 0;
     uint64_t decode_us = 0, elapsed_us = 0;
@@ -88,7 +107,9 @@ int main(int argc, char **argv) {
     for (unsigned ms = 5; ms <= 10000; ms += 5) {
       auto begin = Micros();
       lv_tick_inc(5);
-      if (cases[c].animate && ms % 200 == 0) {
+      if (cases[c].paginate && ms % 3000 == 0 && reply.Next(fits))
+        lv_label_set_text(label, std::string(reply.Page(fits)).c_str());
+      if (cases[c].animate && ms % cases[c].interval == 0) {
         auto start = Micros();
         assert(frames.Load(0, ++loads,
                            reinterpret_cast<uint16_t *>(source.data()),
