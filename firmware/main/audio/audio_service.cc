@@ -599,7 +599,24 @@ void AudioService::OpusCodecTask() {
                 };
                 esp_audio_dec_info_t dec_info = {};
                 std::unique_lock<std::mutex> decoder_lock(decoder_mutex_);
+#if CONFIG_LOCAL_REPLAY_LAB
+                const auto decode_start = esp_timer_get_time();
+#endif
                 auto ret = esp_opus_dec_decode(opus_decoder_, &raw, &out_frame, &dec_info);
+#if CONFIG_LOCAL_REPLAY_LAB
+                static uint32_t last_id = 0, decoded_count = 0;
+                static int64_t longest = 0;
+                if (last_id != task.playback_id) {
+                    last_id = task.playback_id;
+                    decoded_count = 0;
+                    longest = 0;
+                }
+                longest = std::max(longest, esp_timer_get_time() - decode_start);
+                if (++decoded_count % 64 == 0)
+                    ESP_LOGI("PassportLab", "event=decode id=%lu frames=%lu max_us=%lld",
+                             (unsigned long)last_id, (unsigned long)decoded_count,
+                             (long long)longest);
+#endif
                 decoder_lock.unlock();
                 if (ret == ESP_AUDIO_ERR_OK) {
                     task.pcm.resize(out_frame.decoded_size / sizeof(int16_t));
@@ -842,9 +859,35 @@ bool AudioService::PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> pa
     if (service_stopped_.load() || generation != playback_generation_) {
         return false;
     }
+#if CONFIG_LOCAL_REPLAY_LAB
+    static uint32_t id = 0, count = 0, peak = 0;
+    static int64_t previous = 0, gap = 0;
+    auto now = esp_timer_get_time();
+    if (id != packet->playback_id) {
+        id = packet->playback_id;
+        count = peak = 0;
+        previous = now;
+        gap = 0;
+    }
+    gap = std::max(gap, now - previous);
+    previous = now;
+    peak = std::max(peak, uint32_t(audio_decode_queue_.size() + 1));
+    const bool report = ++count % 64 == 0;
+    const auto playback_depth = audio_playback_queue_.size();
+#endif
     playback_drained_notified_ = false;
     audio_decode_queue_.push_back(std::move(packet));
     audio_queue_cv_.notify_all();
+#if CONFIG_LOCAL_REPLAY_LAB
+    if (report) {
+        const auto rid = id, n = count, depth = peak;
+        const auto delay = gap;
+        lock.unlock();
+        ESP_LOGI("PassportLab", "event=enqueue id=%lu frames=%lu peak=%lu pcm=%u max_us=%lld",
+                 (unsigned long)rid, (unsigned long)n, (unsigned long)depth,
+                 unsigned(playback_depth), (long long)delay);
+    }
+#endif
     return true;
 }
 

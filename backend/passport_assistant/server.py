@@ -15,7 +15,7 @@ from .turn_protocol import encode_audio
 from .diagnostics import StageTrace
 
 
-def serve(config, provider):
+def serve(config, provider, *, session_factory=Session):
     links = count(1)
 
     async def authorize(connection, request):
@@ -31,7 +31,7 @@ def serve(config, provider):
     async def handle(ws):
         endpoint = EndpointConfig(config.endpoint_rms, config.endpoint_min_speech_ms,
                                   config.endpoint_silence_ms, config.endpoint_no_speech_ms) if config.auto_submit_enabled else None
-        session = Session(config.recording_timeout, endpointing=endpoint)
+        session = session_factory(config.recording_timeout, endpointing=endpoint)
         pending = None
         link = next(links)
 

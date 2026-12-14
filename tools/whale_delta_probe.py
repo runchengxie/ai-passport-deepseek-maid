@@ -36,10 +36,13 @@ def measure(data):
     w, h, frames = read_pack(data)
     count = len(frames) // 4
     result = dict(sha256=hashlib.sha256(data).hexdigest(), pack_bytes=len(data),
-                  frames=len(frames), clips=[])
+                  frames=len(frames), clips=[], reuse=[])
     for start in range(0, len(frames), count):
         clip = frames[start:start+count]
         areas = [dirty(clip[i-1], f, w, h) for i, f in enumerate(clip)]
+        # Include loop closure. A small changed area need not be imperceptible.
+        result['reuse'].append(dict(identical=sum(a == 0 for a, _, _ in areas),
+                                    below_one_percent=sum(a*100 < w*h for a, _, _ in areas)))
         result['clips'].append([round(sum(col)*100/(w*h*count), 2) for col in zip(*areas)])
     for name, source in [('native', frames), ('nearest', [scale(f, w, h) for f in frames])]:
         sizes = [32 + 8*len(frames)] * 2

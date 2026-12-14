@@ -1,0 +1,85 @@
+import pytest
+
+from tools.desk_events import project
+from tools.moss_playout_probe import Playout
+from tools.wake_gate_probe import windows
+
+
+def test_wake_pre_roll_merge_and_silence():
+    quiet = bytes(320)
+    loud = b'\xff\x7f'*160
+    assert windows(quiet*80, 450) == []
+    assert windows(quiet*40 + loud + quiet*70 + loud + quiet*100, 450) == [[10, 172]]
+    assert windows(loud, 450) == [[0, 1]]
+    with pytest.raises(ValueError):
+        windows(loud[:-2], 450)
+
+
+def test_read_only_projection():
+    s = dict(source='codex', slot=0, revision=7, state='waiting')
+    assert project(s) == (0, 7, 1)
+    assert project(dict(s, source='hermes', slot=3, state='done')) == (3, 7, 2)
+    for change in (dict(slot=True), dict(revision=0), dict(slot=2), dict(state='approve'),
+                   dict(command='x'), dict(transcript='x')):
+        with pytest.raises(ValueError):
+            project(dict(s, **change))
+
+
+def test_receipts_follow_played_samples_across_frame_boundaries():
+    p = Playout('run', 'turn')
+    done = dict(action='response.audio.done', data=p.ids)
+    for i in range(3):
+        p.chunk(dict(action='response.audio.context', data=dict(chunk_id=str(i), **p.ids)), bytes(640))
+    assert p.progress(319) == []
+    assert p.progress(320) == [dict(action='playback.chunk.completed', chunk_id='0', **p.ids)]
+    assert p.finish(done) == []
+    with pytest.raises(ValueError):
+        p.progress(961)
+    assert [a.get('chunk_id') for a in p.progress(960)] == ['1', '2', None]
+    with pytest.raises(ValueError):
+        p.progress(960)
+
+
+def test_cancel_rejects_stale_audio_and_overflow():
+    p = Playout('a', 'b')
+    event = dict(action='response.audio.context', data=dict(chunk_id='c', **p.ids))
+    with pytest.raises(BufferError):
+        p.chunk(event, bytes(320002))
+    with pytest.raises(ValueError):
+        p.chunk(dict(event, data=dict(event['data'], run_id='wrong')), bytes(640))
+    p.chunk(event, bytes(640))
+    p.cancel()
+    assert not p.pending
+    with pytest.raises(ValueError):
+        p.progress(320)
+
+
+def test_replay_evidence_requires_every_stage_and_cancellation():
+    from tools.replay_report import summarize
+
+    lines = []
+    for rid in range(1, 7):
+        lines.append(f'{rid} PassportTrace rid={rid} event=reply_start')
+        if rid == 5:
+            lines.extend(f'5 PassportTrace rid=5 event=cancel_{s}' for s in ('sent', 'done'))
+            continue
+        lines += [f'{rid} PassportLab event=enqueue id={rid} frames=192 peak=2 pcm=1 max_us=62000',
+                  f'{rid} PassportLab event=decode id={rid} frames=192 max_us=5000',
+                  f'{rid} PassportAudio event=write_return playback_id={rid} frames=192 max_gap_us=20000 max_write_us=60000',
+                  f'{rid} PassportTrace rid={rid} event=reply_done']
+    assert summarize(lines)['complete']
+    assert not summarize(lines[:-1])['complete']
+    with pytest.raises(ValueError):
+        summarize(lines + ['FAULT'])
+    with pytest.raises(ValueError):
+        summarize(lines + lines)
+
+
+def test_playout_malformed_context_does_not_advance():
+    p = Playout('a', 'b')
+    for data in [None, [], 3, {}]:
+        with pytest.raises(ValueError):
+            p.chunk(dict(action='response.audio.context', data=data), bytes(640))
+        with pytest.raises(ValueError):
+            p.finish(dict(action='response.audio.done', data=data))
+    assert p.samples == 0 and not p.done

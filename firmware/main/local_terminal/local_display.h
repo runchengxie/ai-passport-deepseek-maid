@@ -31,6 +31,9 @@ class LocalDisplay : public SpiLcdDisplay {
         std::replace(line.begin(), line.end(), '\n', ' ');
         lv_label_set_text(chat_message_label_, line.c_str());
         page_started_ = lv_tick_get();
+#if CONFIG_LOCAL_REPLAY_LAB
+        ESP_LOGI("PassportLab", "event=page bytes=%u", unsigned(page.size()));
+#endif
         paging_ = !page.empty() &&
                   page.data() + page.size() != reply_.Text().data() + reply_.Text().size();
     }

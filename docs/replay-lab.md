@@ -1,0 +1,38 @@
+# Offline C3 playback trials
+
+[简体中文](replay-lab.zh-CN.md)
+
+This is a temporary bench firmware and a separate authenticated server. The device plays automatically after every boot. Keep the speaker away from your ear. Use the [recovery procedure](recovery.md) before any device work. No live provider, microphone upload, agent connection or settings migration is required.
+
+## Reproduce
+
+Use the standalone WakeNet Wi-Fi variant on ESP-IDF 6.1.1. In a disposable build snapshot enable `CONFIG_LOCAL_REPLAY_LAB=y` and `CONFIG_LOCAL_PAGED_SPEECH_EXPERIMENT=y` alongside the performance monitor. Keep USB transport and idle clipping disabled. Do not use the generic merged binary. Preserve the original program and every additional application sector touched by the test, including padding. Check full backups, flash layout, asset compatibility, identity and application digests before each switch.
+
+Use a dedicated LAN endpoint or temporarily stop the regular service for an isolated test on its configured port. Keep authentication and TLS settings unchanged. With the backend installed, start the following process before powering up the test program.
+
+```sh
+python -m passport_assistant.replay_lab --config "$SERVER_CONFIG" --pcm "$FIXTURE" --subtitle "$SUBTITLE"
+```
+
+Supply raw mono 16 kHz signed little-endian PCM16 (60 ms to 10 seconds) and a UTF-8 text file of up to 1,024 bytes. The server attenuates the audio, fades joins and repeats it to fill 192 packets of 60 ms. It expires after 15 minutes. Stop it after testing and restore the original device and service. The regular server rejects the lab messages. The lab server rejects recordings.
+
+Local wake detection follows existing settings until second 20 and is then suppressed until reboot. At about second 38 the device requests replay. The six rounds use relative sleeps, absolute deadlines, a one-packet lead, feedback, timed cancellation and retry. The last two use deadlines. Only round four reports every fourth output call. The sender adjusts timing using outstanding packets, including network transit. These are software observations before the hardware write. They cannot certify audible completion or I2S underruns.
+
+Run `python -m tools.replay_report "$NUMERIC_LOG"` on a single boot with PassportTrace, PassportAudio and PassportLab records. The completion check requires 192 enqueues, decodes and returned writes plus a completed turn for each uninterrupted run, and a cancellation acknowledgment on round five. Treat enqueue gaps, decoder time and gaps between write calls separately. A gap includes scheduler delays. Do not infer sound quality from these logs.
+
+## Bench observations, 2026-12-13
+
+On one ESP32-C3, the first relative run returned 192 writes, yet the maximum output gap was 555 ms. The following deadline run filled the 20-packet decoder queue and stopped. Maximum host packet generation gap was 74 ms, device enqueue gap 2,841 ms and output gap 2,558 ms. A separate boot failed at transport setup. These observations do not locate the stall within Wi-Fi, transport or scheduling. The feedback trial now pauses at 12 outstanding packets and times out after five seconds without space. This limit only applies to round four.
+
+In two boots, 5-second windows ending near 11 and 16 seconds showed 68–69% CPU with wake enabled, including 45% for audio input. Near 26 and 31 seconds with wake suppressed and animation active, total CPU was 20–21% and free internal heap increased by about 29 KB. This short comparison does not measure power or wake accuracy.
+
+## Offline follow-ups
+
+- Run `python -m tools.wake_gate_probe "$FIXTURE"` to test 10 ms energy windows with 300 ms pre-roll and 600 ms hangover. A single welcome clip padded with six seconds of silence retained 226–231 of 806 windows. Test quiet speech and noise before considering firmware changes.
+- Run `python -m tools.whale_delta_probe "$PACK"` to count reusable frames. Across 200 transitions in four reference clips including loop closures, none changed less than 1% of pixels. Exact frame skipping would save no work on this pack.
+- `tools/desk_events.py` accepts synthetic JSON lines such as `{"source":"codex","slot":0,"revision":7,"state":"waiting"}` and emits `0 7 1`. Slots 0–1 are for Codex and 2–3 for Hermes. There is no control path.
+- `tools/moss_playout_probe.py` models [MOSS-Live receipts](https://platform.moss.cn/docs/reference/moss-live/) with simulated sample positions. Hardware playback position is still required. Never substitute queue or write counters. Run `python -m pytest tests/test_offline_exploration.py` for examples.
+
+## Isolated feedback trial
+
+A repeat also overflowed in round two. Use `--short-warmup` on the server to send only 12 packets in each of rounds 1–3. This deliberately cannot pass the full-run completeness check. On one such boot, feedback returned all 192 writes with peak decoder depth 6/20, maximum decode time 8.47 ms, enqueue gap 917 ms and output gap 845 ms. It showed four pages covering 86 of 250 ASCII bytes. A cancellation in round five was acknowledged in about 300 ms. The deadline retry in round six filled the decoder queue again. The different network conditions and warm-up lengths preclude ranking the modes. Keep feedback experimental and test transport stalls and actual sound separately.
