@@ -12,6 +12,7 @@ Start with the web demo or the offline fixed-reply test. Add live AI services af
 | Add search or voice notes | [Web search](web-search.md), [conversation and notes](companion.md) |
 | Try USB | [USB transport and its validation boundaries](usb-transport.md) |
 | Explore C3 performance | [Paged speech, audio timing and desk mode](c3-lab.md) |
+| Run automatic bench playback | [Offline playback trials](replay-lab.md) |
 | Check what has actually been tested | [Validation status](validation-status.md), [hardware records](hardware-validation.md) |
 | Repeat offline stress or understand the restart investigation | [Runtime stability](runtime-stability.md) |
 | Build or change the code | [Development](development.md), [architecture](architecture.md) |

@@ -64,3 +64,38 @@ async def test_cancel_and_replay_on_same_socket():
                 while isinstance(ack, bytes):
                     ack = await ws.recv()
                 assert json.loads(ack)['cancelled']
+
+
+async def test_feedback_never_runs_beyond_twelve_unconfirmed_packets():
+    s = ReplaySession()
+    s.accept(json.dumps(hello_ids()))
+    s.accept(control(4))
+    s.sent = 12
+    task = asyncio.create_task(s.wait_for_space())
+    await asyncio.sleep(0)
+    assert not task.done()
+    s.accept(control(4, 4))
+    await asyncio.wait_for(task, .1)
+    s.sent = 16
+    task = asyncio.create_task(s.wait_for_space())
+    await asyncio.sleep(0)
+    s.accept(control(4, 4))
+    await asyncio.sleep(0)
+    assert not task.done()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+
+@pytest.mark.parametrize('rid,count', [(1, 12), (3, 12), (4, 192), (6, 192)])
+async def test_short_warmup_only_changes_first_three(monkeypatch, rid, count):
+    async def no_wait(self):
+        pass
+    monkeypatch.setattr('passport_assistant.replay_lab.PlaybackClock.wait', no_wait)
+    s = ReplaySession()
+    s.accept(json.dumps(hello_ids()))
+    s.accept(control(rid))
+    async for packet in Replay(bytes(1920), 'text', short_warmup=True).respond(s):
+        if isinstance(packet, bytes) and rid == 4 and s.sent % 4 == 0:
+            s.accept(control(4, s.sent))
+    assert s.sent == count

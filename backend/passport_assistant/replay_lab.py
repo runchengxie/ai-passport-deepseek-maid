@@ -17,7 +17,17 @@ MODES = ('relative', 'deadline', 'lead60', 'feedback', 'deadline', 'deadline')
 
 
 class ReplaySession(Session):
-    sent = acknowledged = 0
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.sent = self.acknowledged = 0
+        self.credit = asyncio.Event()
+
+    async def wait_for_space(self):
+        # The device holds 20 compressed packets. Reserve headroom for jitter.
+        async with asyncio.timeout(5):
+            while self.sent - self.acknowledged >= 12:
+                self.credit.clear()
+                await self.credit.wait()
 
     def accept(self, raw):
         if not isinstance(raw, str):
@@ -38,6 +48,7 @@ class ReplaySession(Session):
         if frames:
             if rid == 4 and rid == self.request_id and frames <= self.sent and frames % 4 == 0:
                 self.acknowledged = max(self.acknowledged, frames)
+                self.credit.set()
                 return []
             raise ProtocolError('Invalid progress')
         if self.state != 'idle' or rid <= self.request_id:
@@ -72,7 +83,8 @@ def feedback_interval(sent, acknowledged):
 
 
 class Replay:
-    def __init__(self, pcm, text):
+    def __init__(self, pcm, text, *, short_warmup=False):
+        self.short_warmup = short_warmup
         self.pcm = prepare(pcm)
         if not text.strip() or len(text.encode()) > 1024:
             raise ValueError('Invalid test subtitle')
@@ -88,7 +100,10 @@ class Replay:
         largest = 0
         try:
             with OpusCodec() as codec:
-                for pos in range(0, len(self.pcm), 1920):
+                frames = 12 if self.short_warmup and session.request_id < 4 else FRAMES
+                for pos in range(0, frames * 1920, 1920):
+                    if mode == 'feedback':
+                        await session.wait_for_space()
                     packet = codec.encode(self.pcm[pos:pos+1920])
                     now = loop.time()
                     if first is None:
@@ -112,9 +127,11 @@ async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ('config', 'pcm', 'subtitle'):
         parser.add_argument('--'+arg, required=True, type=Path)
+    parser.add_argument('--short-warmup', action='store_true',
+                        help='Limit rounds 1–3 to 12 packets for isolated feedback trials')
     args = parser.parse_args()
     with args.pcm.open('rb') as audio, args.subtitle.open(encoding='utf-8') as text:
-        source = Replay(audio.read(320001), text.read(1025))
+        source = Replay(audio.read(320001), text.read(1025), short_warmup=args.short_warmup)
     async with serve(Config.load(args.config), source, session_factory=ReplaySession):
         print('Offline replay ready', flush=True)
         await asyncio.sleep(900)
