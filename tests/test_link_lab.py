@@ -155,3 +155,34 @@ def test_setup_report_keeps_only_known_labels_and_counts():
     assert len(links(lines + ['PassportFault reason=transport_error'])) == 3
     with pytest.raises(ValueError):
         summarize(lines + ['PassportFault reason=transport_error'])
+
+
+def test_lab_media_timeout_ignores_idle_and_prevents_late_playback(tmp_path):
+    body = method((ROOT/'firmware/main/local_terminal/runtime.cc').read_text(),
+                  'bool Application::ExpireLabPlayback(')
+    compile_run(tmp_path, r"""
+#include <cassert>
+#include <cstring>
+#include "local_terminal/lab_link.h"
+#include "local_terminal/turn_controller.h"
+namespace Lang::Strings {constexpr int SERVER_TIMEOUT=1;}
+struct Application {
+ TurnController turn_;
+ int64_t lab_last_media_=1234;
+ int failures=0;
+ void TraceFault(const char* s){assert(!std::strcmp(s,"media_timeout"));}
+ void Fail(int e){assert(e==1);++failures;turn_.Cancel();}
+ bool ExpireLabPlayback(int64_t now);
+};
+""" + body + r"""
+int main(){
+ Application a;
+ assert(!a.ExpireLabPlayback(50000000));
+ assert(a.turn_.Start(true)&&a.turn_.Submit()&&a.turn_.Commit());
+ assert(!a.ExpireLabPlayback(50000000)&&a.turn_.BeginReply());
+ assert(!a.ExpireLabPlayback(8001233));
+ assert(a.ExpireLabPlayback(8001234));
+ assert(a.turn_.CanStart()&&!a.turn_.CanPlay()&&a.failures==1);
+ assert(!a.ExpireLabPlayback(9001234));
+}
+""")
