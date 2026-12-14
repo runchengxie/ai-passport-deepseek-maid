@@ -366,6 +366,17 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
     target_compile_options(${COMPONENT_LIB} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++23>)
 endif()
 
+# Explicit archive from the isolated Rust cross-build. Never link on ordinary devices.
+if(NOT CMAKE_BUILD_EARLY_EXPANSION AND PASSPORT_RUST_ARCHIVE)
+    if(NOT CONFIG_LOCAL_USB_TRANSPORT OR NOT CONFIG_LOCAL_REPLAY_LAB OR
+       NOT CONFIG_IDF_TARGET_ESP32C3 OR NOT EXISTS "${PASSPORT_RUST_ARCHIVE}")
+        message(FATAL_ERROR "Rust protocol archive requires the C3 USB replay lab")
+    endif()
+    set_property(SOURCE local_terminal/usb_serial_link.cc APPEND PROPERTY
+                 COMPILE_DEFINITIONS PASSPORT_RUST_WIRE=1)
+    target_link_libraries(${COMPONENT_LIB} PRIVATE "${PASSPORT_RUST_ARCHIVE}")
+endif()
+
 # Use target_compile_definitions to define the reported board identity
 # If BOARD_NAME is empty, use BOARD_TYPE
 if(NOT BOARD_NAME)

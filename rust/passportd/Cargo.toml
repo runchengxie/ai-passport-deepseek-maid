@@ -1,0 +1,13 @@
+[package]
+name = "passportd"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+passport-protocol = { path = "../protocol" }
+tokio = { version = "1", features = ["rt", "macros", "time", "net", "signal"] }
+tokio-tungstenite = "0.28"
+futures-util = { version = "0.3", features = ["sink"] }
+serde_json = "1"
+nix = { version = "0.30", features = ["term"] }
