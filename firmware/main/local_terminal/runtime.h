@@ -76,7 +76,7 @@ private:
     unsigned lab_round_ = 0;
     int64_t lab_next_ = 45000000, lab_cancel_ = 0;
     bool lab_start_ = false;
-    int64_t lab_last_media_ = 0;
+    int64_t lab_last_media_ = 0, lab_reply_us_ = 0;
     bool ExpireLabPlayback(int64_t now);
     void RunReplayLab();
 #endif

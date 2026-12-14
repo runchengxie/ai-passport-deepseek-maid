@@ -673,7 +673,7 @@ void Application::HandleReplyStart() {
         return;
     Trace("reply_start");
 #if CONFIG_LOCAL_REPLAY_LAB
-    lab_last_media_ = esp_timer_get_time();
+    lab_reply_us_ = lab_last_media_ = esp_timer_get_time();
     if (lab_round_ == 5)
         lab_cancel_ = esp_timer_get_time() + 3000000;
 #endif
@@ -691,6 +691,10 @@ void Application::PlaybackDrained() {
     if (audio_service_.IsPlaybackIdle() && turn_.Drained()) {
         Trace("reply_done");
 #if CONFIG_LOCAL_REPLAY_LAB
+        const auto result = audio_service_.ReadLabResult(request_id_);
+        if (protocol_ && result.frames && result.first_us >= lab_reply_us_)
+            protocol_->SendLabResult(result.frames, result.first_us - lab_reply_us_, result.gap_us,
+                                     result.wait_us, result.target, result.packets);
         lab_next_ = esp_timer_get_time() + 4000000;
 #endif
         NotifyInteraction();
