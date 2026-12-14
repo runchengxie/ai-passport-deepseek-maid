@@ -35,6 +35,15 @@ config LOCAL_IDLE_SUBTITLE_CLIP_EXPERIMENT
         existing paginated review menu. Compare display CPU and voice behavior
         on the device before considering normal use. No animation FPS change.
 
+config LOCAL_REPLAY_LAB
+    bool "Bench only: six automatic fixed audio requests after startup"
+    depends on LOCAL_STANDALONE && LOCAL_PERFORMANCE_MONITOR && !LOCAL_USB_TRANSPORT
+    default n
+    help
+        Requires the dedicated offline replay server. No microphone upload.
+        Temporarily suppresses wake detection and exercises cancellation.
+        Do not deploy this firmware as the regular assistant.
+
 config LOCAL_PAGED_SPEECH_EXPERIMENT
     bool "Paged speech and adaptive animation (experiment)"
     depends on LOCAL_STANDALONE && !LOCAL_IDLE_SUBTITLE_CLIP_EXPERIMENT

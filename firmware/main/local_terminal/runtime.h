@@ -72,6 +72,12 @@ private:
     int64_t turn_started_ = 0, last_interaction_ = 0, wake_detected_ = 0;
     bool dimmed_ = false, charging_known_ = false, charging_ = false;
     uint8_t saved_brightness_ = 100;
+#if CONFIG_LOCAL_REPLAY_LAB
+    unsigned lab_round_ = 0;
+    int64_t lab_next_ = 38000000, lab_cancel_ = 0;
+    bool lab_start_ = false;
+    void RunReplayLab();
+#endif
     void UpdatePower();
     std::string error_;
     std::mutex work_mutex_;

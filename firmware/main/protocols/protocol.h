@@ -61,6 +61,12 @@ public:
     virtual bool SupportsEndpointing() const { return false; }
     void SetRequestId(uint32_t id) { request_id_ = id; }
     void SetTraceBoot(uint32_t boot) { trace_boot_ = boot; }
+#if CONFIG_LOCAL_REPLAY_LAB
+    bool SendLabProgress(uint32_t frames) {
+        return SupportsTurnIds() && SendText("{\"type\":\"lab_replay\",\"frames\":" +
+                                             std::to_string(frames) + TurnFields() + "}");
+    }
+#endif
     virtual bool Start() = 0;
     virtual bool OpenAudioChannel() = 0;
     virtual void CloseAudioChannel(bool send_goodbye = true) = 0;

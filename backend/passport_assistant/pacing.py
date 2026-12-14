@@ -6,8 +6,9 @@ FRAME = 0.060
 
 
 class PlaybackClock:
-    def __init__(self):
-        mode = os.getenv('PASSPORT_LAB_PACING')
+    def __init__(self, mode=None):
+        if mode is None:
+            mode = os.getenv('PASSPORT_LAB_PACING')
         self.deadlines = mode in ('deadline', 'lead60')
         self.lead = FRAME if mode == 'lead60' else 0
         self.next_at = None
