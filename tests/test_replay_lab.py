@@ -137,3 +137,33 @@ async def test_window_covers_every_mode_and_resumes_after_stall(monkeypatch, rid
         assert s.sent == s.acknowledged == 192
     finally:
         await stream.aclose()
+
+
+async def test_cancel_while_out_of_credit_then_retry_over_websocket(monkeypatch):
+    async def no_wait(self):
+        pass
+    monkeypatch.setattr('passport_assistant.replay_lab.PlaybackClock.wait', no_wait)
+    async with serve(Config('127.0.0.1', 0, TOKEN), Replay(bytes(1920), 'fixture'),
+                     session_factory=ReplaySession) as server:
+        port = server.sockets[0].getsockname()[1]
+        async with asyncio.timeout(10), connect(
+            f'ws://127.0.0.1:{port}/xiaozhi/v1/', proxy=None,
+            additional_headers={'Authorization': 'Bearer '+TOKEN},
+        ) as ws:
+            await ws.send(json.dumps(hello_ids()))
+            assert json.loads(await ws.recv())['features']['turn_ids']
+            for rid in range(1, 7):
+                await ws.send(guarded(rid))
+                assert json.loads(await ws.recv())['state'] == 'start'
+                assert json.loads(await ws.recv())['state'] == 'sentence_start'
+                for n in range(1, 193):
+                    assert decode_audio(await ws.recv())[0] == rid
+                    if rid == 5:
+                        if n == 12:
+                            await ws.send(json.dumps(dict(type='abort', request_id=rid)))
+                            break
+                    elif n % 4 == 0:
+                        await ws.send(guarded(rid, n))
+                stop = json.loads(await ws.recv())
+                assert stop['request_id'] == rid and stop['state'] == 'stop'
+                assert stop.get('cancelled', False) == (rid == 5)

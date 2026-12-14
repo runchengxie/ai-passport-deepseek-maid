@@ -242,6 +242,11 @@ public:
             phase_ = CompanionPhase::Thinking;
             text = LocalText(LocalKey::ThinkingShort, zh_);
         }
+#if CONFIG_LOCAL_PAGED_SPEECH_EXPERIMENT
+        // A cancel switches to Connecting before Standby. Keep manual review available.
+        if (phase_ != CompanionPhase::Speaking && phase_ != CompanionPhase::Idle)
+            paging_ = false;
+#endif
         SpiLcdDisplay::SetStatus(text);
         // Update only on entry: never refresh subtitle text from the animation timer.
         if (phase_ == CompanionPhase::Listening && previous_phase != phase_) {

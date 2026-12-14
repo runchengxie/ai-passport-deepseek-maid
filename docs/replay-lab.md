@@ -45,3 +45,21 @@ A repeat also overflowed in round two. Use `--short-warmup` on the server to sen
 Run `python -m tools.desk_events --cards < "$SNAPSHOTS" > "$SUBTITLE"` to turn up to 256 simulated snapshots into one English test subtitle using the newest revision per slot. No live job access or task text is involved. Use the file as the subtitle above.
 
 Run `python -m tools.moss_playout_probe "$FIXTURE"` to simulate a pure audio session explicitly configured for PCM16 at 16 kHz. It repacks 20 ms chunks into 60 ms Opus packets. After local decoding an ideal media clock advances receipts, excluding final padding. Codec delay, transport and physical playback are not modeled. Do not forward these receipts to a live server.
+
+Run `python -m tools.wake_gate_probe "$FIXTURE" --stress` to model the firmware gate without pre-roll. Reducing the welcome clip amplitude to 1/64 suppressed all 206 frames. With seed 3, uniform noise at peak 400 passed 405/1000 frames, while peak 450 passed every frame. These are digital amplitudes, not sound pressure levels. Keep the fixed threshold experimental pending labeled quiet, distant and noisy wake trials.
+
+## Windowed replay on 2026-12-13
+
+One ESP32-C3 ran ESP-IDF 6.1.1, firmware source `f37fa83`. The first boot had a transport error before playback. The second completed all six rounds. Both boots reported zero skipped frames out of 1,250 observed wake frames each. CPU was about 68% around seconds 11 and 16 with ordinary wake, and 68–69% around seconds 21 and 26 with the gate. The display also dimmed when wake stopped, so power savings cannot be isolated.
+
+| Round | Returned writes | Peak decoder depth (capacity 20) | Max enqueue gap (ms) | Max output gap (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 Relative | 192 | 3 | 2567 | 2437 |
+| 2 Deadline | 192 | 1 | 813 | 810 |
+| 3 One-packet lead | 192 | 2 | 511 | 327 |
+| 4 Feedback | 192 | 1 | 348 | 250 |
+| 6 Retry after cancellation | 192 | 1 | 411 | 316 |
+
+Round five took about 2.1 seconds to acknowledge cancellation. The five full trials avoided overflow. Network conditions may change even within one boot. This cannot rank pacing strategies or establish continuous sound. Measure network transit, buffering and hardware playout clocks separately.
+
+The 240-byte ASCII subtitle contained four simulated jobs and explanatory text. Rounds one and six logged 12 pages totaling 240 bytes each. The final page appeared about 10.9 seconds after round six drained. Later requests or cancellation interrupted other rounds. UI calls cannot establish physical readability. Three pages advanced after the cancellation acknowledgment in round five. A subsequent host-tested fix stops automatic paging on cancellation while preserving manual review. The device results precede that fix.

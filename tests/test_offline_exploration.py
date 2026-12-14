@@ -114,3 +114,27 @@ def test_moss_cancel_drops_partial_packet_and_rejects_early_receipt():
     assert not bridge.tail
     with pytest.raises(ValueError):
         bridge.finish(dict(action='response.audio.done', data=bridge.playout.ids))
+
+
+def test_gate_stress_exposes_quiet_speech_and_noise_failure_modes():
+    from tools.wake_gate_probe import stress
+    results = list(stress(b'\x00\x04' * 161))
+    assert results[0]['frames'] == results[0]['retained'] == 2
+    assert results[3]['retained'] == 0 and results[3]['first'] is None
+    assert results[4]['retained'] == 0
+    assert results[-1]['retained'] == 1000
+
+
+def test_page_coverage_includes_idle_but_stops_at_next_reply():
+    from tools.replay_report import summarize
+    result = summarize([
+        '1 PassportTrace rid=1 event=reply_start',
+        '2 PassportLab event=page bytes=24',
+        '3 PassportTrace rid=1 event=reply_done',
+        '4 PassportLab event=page bytes=17',
+        '5 PassportTrace rid=2 event=reply_start',
+        '6 PassportLab event=page bytes=15',
+    ])
+    assert result['rounds'][1]['page_bytes'] == 41
+    assert result['rounds'][2]['page_bytes'] == 15
+    assert not result['complete']
