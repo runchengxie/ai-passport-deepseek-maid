@@ -112,6 +112,8 @@ Use the same lab build with `--reserve`. Run `python -m tools.replay_report "$NU
 - Only the lab connection worker retries once, after 1.2 seconds, for selected native TCP connection errors. It checks for cancellation before each attempt. No retry follows a refused upgrade, an application handshake error or an interrupted request. Never infer that a sent request is safe to repeat.
 - Round 3 waits for four packets across the compressed and PCM queues. Round 6 targets two if round 3 completed 192 writes with a maximum gap below 60 ms, six for larger or equal gaps, and four without a complete reference. Both waits have a 160 ms limit. The condition wait releases the queue mutex. Decoder reset or shutdown interrupts it. No buffer is added to the heap. Round 1 uses the same faster refill schedule without this wait. `prefill_wait_us` measures the wait and `first_write_ms` measures the interval between reply start and the first output callback, not time to audible speech.
 
+For an independent cloud check, see [MOSS-Live speech check](moss-session.md).
+
 Run `python -m tools.moss_loopback` with the backend installed. This local WebSocket fixture drops a stream between context and binary data, then tests an independent stream of synthetic silence. It models a subset of [MOSS-Live audio events](https://platform.moss.cn/docs/reference/moss-live/) after negotiation. Receipts use a simulated clock. No live API authentication, audio capture or provider calls occur.
 
 ### Bench results, 2026-12-14

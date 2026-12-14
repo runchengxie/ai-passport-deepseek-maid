@@ -112,6 +112,8 @@ python -m passport_assistant.replay_lab --usb-port "$SERIAL_DEVICE" --reserve --
 - 仅实验固件的连接任务在部分 TCP 建连错误后等待 1.2 秒再重试一次。每次尝试前检查是否已经取消。升级被拒、应用握手错误或请求中断时不会自动重发请求。
 - 第 3 轮在首次输出前等待压缩队列与 PCM 队列合计达到 4 包。第 6 轮根据第 3 轮的 192 次写入调整目标。最大空档小于 60 毫秒时选 2 包，达到或超过 60 毫秒时选 6 包。没有完整记录则沿用 4 包。两轮最长等待 160 毫秒。等待时释放队列锁，重置解码器或关闭任务可打断等待。复用现有队列，不另建缓冲区。第 1 轮同样加快补包，但没有启动等待。`prefill_wait_us` 记录实际等待时间，`first_write_ms` 记录从回复开始到首次输出回调的时间，无法确认扬声器出声时间。
 
+独立的云端测试见 [MOSS-Live 语音检查](moss-session.zh-CN.md)。
+
 安装后端后运行 `python -m tools.moss_loopback`。本地 WebSocket 测试在收到上下文后、二进制数据到达前断开连接，再用独立的新会话测试合成静音。仅模拟协商后的部分 [MOSS-Live 音频事件](https://platform.moss.cn/docs/reference/moss-live/)，使用模拟时钟生成回执，没有真实 API 鉴权、录音或云端请求。
 
 ### 2026 年 12 月 14 日实测
