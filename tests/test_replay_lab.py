@@ -5,7 +5,7 @@ import pytest
 from websockets.asyncio.client import connect
 
 from passport_assistant.config import Config
-from passport_assistant.replay_lab import Replay, ReplaySession, feedback_interval, prepare
+from passport_assistant.replay_lab import Replay, ReplaySession, attach_socket, feedback_interval, prepare
 from passport_assistant.server import serve
 from passport_assistant.session import ProtocolError, Session
 from passport_assistant.turn_protocol import decode_audio
@@ -139,12 +139,12 @@ async def test_window_covers_every_mode_and_resumes_after_stall(monkeypatch, rid
         await stream.aclose()
 
 
-async def test_cancel_while_out_of_credit_then_retry_over_websocket(monkeypatch):
+async def test_cancel_while_out_of_credit_then_retry_over_websocket(monkeypatch, capsys):
     async def no_wait(self):
         pass
     monkeypatch.setattr('passport_assistant.replay_lab.PlaybackClock.wait', no_wait)
     async with serve(Config('127.0.0.1', 0, TOKEN), Replay(bytes(1920), 'fixture'),
-                     session_factory=ReplaySession) as server:
+                     session_factory=ReplaySession, on_transport=attach_socket) as server:
         port = server.sockets[0].getsockname()[1]
         async with asyncio.timeout(10), connect(
             f'ws://127.0.0.1:{port}/xiaozhi/v1/', proxy=None,
@@ -167,3 +167,10 @@ async def test_cancel_while_out_of_credit_then_retry_over_websocket(monkeypatch)
                 stop = json.loads(await ws.recv())
                 assert stop['request_id'] == rid and stop['state'] == 'stop'
                 assert stop.get('cancelled', False) == (rid == 5)
+
+    import sys
+    events = [json.loads(s) for s in capsys.readouterr().out.splitlines() if s.startswith('{')]
+    assert len(events) == 6
+    assert all(e['max_yield_us'] >= 0 and e['max_credit_us'] >= 0 for e in events)
+    if sys.platform == 'linux':
+        assert all(e['tcp_retransmits'] is not None and e['max_srtt_us'] is not None for e in events)

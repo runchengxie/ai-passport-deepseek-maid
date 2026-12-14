@@ -15,6 +15,9 @@ struct AudioStreamPacket {
     uint32_t media_position_ms = 0;
     std::vector<uint8_t> payload;
     uint32_t request_id = 0;
+#if CONFIG_LOCAL_REPLAY_LAB
+    int64_t lab_received_us = 0;
+#endif
 };
 
 struct BinaryProtocol2 {

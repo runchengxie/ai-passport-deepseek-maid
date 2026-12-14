@@ -518,6 +518,9 @@ void Application::ConfigureProtocol(uint64_t connection) {
         });
     });
     protocol_->OnIncomingAudio([this, connection](std::unique_ptr<AudioStreamPacket> packet) {
+#if CONFIG_LOCAL_REPLAY_LAB
+        packet->lab_received_us = esp_timer_get_time();
+#endif
         auto owned = std::make_shared<std::unique_ptr<AudioStreamPacket>>(std::move(packet));
         const size_t bytes = (*owned)->payload.size() + 128;
         ScheduleSized(bytes, [this, connection, owned]() {
@@ -527,6 +530,25 @@ void Application::ConfigureProtocol(uint64_t connection) {
                 first_audio_ = false;
                 Trace("audio_received");
             }
+#if CONFIG_LOCAL_REPLAY_LAB
+            // Only the main task updates this per-reply sample. Both clocks are local.
+            static uint32_t previous_id = 0, frames = 0;
+            static int64_t previous_rx = 0, gap = 0, dispatch = 0;
+            const auto rx = (*owned)->lab_received_us;
+            if (previous_id != request_id_) {
+                previous_id = request_id_;
+                previous_rx = rx;
+                gap = dispatch = frames = 0;
+            }
+            gap = std::max(gap, rx - previous_rx);
+            dispatch = std::max(dispatch, esp_timer_get_time() - rx);
+            previous_rx = rx;
+            if (++frames % 64 == 0)
+                ESP_LOGI("PassportLab",
+                         "event=receive id=%lu frames=%lu gap_us=%lld dispatch_us=%lld",
+                         (unsigned long)request_id_, (unsigned long)frames, (long long)gap,
+                         (long long)dispatch);
+#endif
             (*owned)->playback_id = request_id_;
             if (!audio_service_.PushPacketToDecodeQueue(std::move(*owned))) {
                 TraceFault("decode_rejected");

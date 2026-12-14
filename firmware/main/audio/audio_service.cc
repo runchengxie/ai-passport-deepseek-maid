@@ -1,4 +1,7 @@
 #include "audio_service.h"
+#if CONFIG_LOCAL_REPLAY_LAB
+#include "local_terminal/lab_gate.h"
+#endif
 #include <esp_log.h>
 #include <cstring>
 #include "local_terminal/audio_task_priorities.h"
@@ -332,14 +335,9 @@ void AudioService::AudioInputTask() {
                 const auto now = esp_timer_get_time();
                 if (now >= 16000000 && now < 31000000 && (bits & AS_EVENT_WAKE_WORD_RUNNING) &&
                     !(bits & AS_EVENT_AUDIO_PROCESSOR_RUNNING) && data.size() == 160) {
-                    static int64_t until = 0;
+                    static LabGate gate;
                     static unsigned seen = 0, skipped = 0;
-                    int64_t energy = 0;
-                    for (int32_t sample : data)
-                        energy += sample * sample;
-                    if (energy >= 160 * 250 * 250)
-                        until = now + 600000;
-                    const bool quiet = now >= until;
+                    const bool quiet = !gate.Pass(data.data());
                     skipped += quiet;
                     if (++seen % 250 == 0)
                         ESP_LOGI("PassportLab", "event=gate frames=%u skipped=%u", seen, skipped);
