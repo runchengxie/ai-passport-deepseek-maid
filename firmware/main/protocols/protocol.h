@@ -63,7 +63,7 @@ public:
     void SetTraceBoot(uint32_t boot) { trace_boot_ = boot; }
 #if CONFIG_LOCAL_REPLAY_LAB
     bool SendLabProgress(uint32_t frames) {
-        return SupportsTurnIds() && SendText("{\"type\":\"lab_replay\",\"frames\":" +
+        return SupportsTurnIds() && SendText("{\"type\":\"lab_replay\",\"window\":12,\"frames\":" +
                                              std::to_string(frames) + TurnFields() + "}");
     }
 #endif

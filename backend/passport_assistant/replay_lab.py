@@ -21,9 +21,13 @@ class ReplaySession(Session):
         super().__init__(*args, **kwargs)
         self.sent = self.acknowledged = 0
         self.credit = asyncio.Event()
+        self.windowed = False
+        self.stalls = 0
 
     async def wait_for_space(self):
         # The device holds 20 compressed packets. Reserve headroom for jitter.
+        if self.sent - self.acknowledged >= 12:
+            self.stalls += 1
         async with asyncio.timeout(5):
             while self.sent - self.acknowledged >= 12:
                 self.credit.clear()
@@ -45,14 +49,21 @@ class ReplaySession(Session):
                 type(rid) is not int or not 1 <= rid <= len(MODES) or
                 type(frames) is not int or not 0 <= frames <= FRAMES):
             raise ProtocolError('Invalid replay request')
+        window = msg.get('window', 0)
+        if type(window) is not int or window not in (0, 12):
+            raise ProtocolError('Invalid replay window')
         if frames:
-            if rid == 4 and rid == self.request_id and frames <= self.sent and frames % 4 == 0:
+            if (bool(window) == self.windowed and (self.windowed or rid == 4)
+                    and rid == self.request_id and frames <= self.sent and frames % 4 == 0):
                 self.acknowledged = max(self.acknowledged, frames)
                 self.credit.set()
                 return []
             raise ProtocolError('Invalid progress')
         if self.state != 'idle' or rid <= self.request_id:
             raise ProtocolError('Unexpected replay')
+        self.windowed = bool(window)
+        self.stalls = 0
+        self.credit.clear()
         self.request_id = rid
         self.generation += 1
         self.sent = self.acknowledged = 0
@@ -102,7 +113,7 @@ class Replay:
             with OpusCodec() as codec:
                 frames = 12 if self.short_warmup and session.request_id < 4 else FRAMES
                 for pos in range(0, frames * 1920, 1920):
-                    if mode == 'feedback':
+                    if session.windowed or mode == 'feedback':
                         await session.wait_for_space()
                     packet = codec.encode(self.pcm[pos:pos+1920])
                     now = loop.time()
@@ -118,6 +129,7 @@ class Replay:
                     await clock.wait()
         finally:
             print(json.dumps(dict(mode=mode, rid=session.request_id, frames=session.sent,
+                                  windowed=session.windowed, stalls=session.stalls,
                                   output_calls=session.acknowledged, max_gap_ms=round(largest*1000, 2),
                                   elapsed_ms=round(((last or 0)-(first or 0))*1000, 2))), flush=True)
         yield {'type': 'tts', 'state': 'stop'}

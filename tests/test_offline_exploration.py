@@ -83,3 +83,34 @@ def test_playout_malformed_context_does_not_advance():
         with pytest.raises(ValueError):
             p.finish(dict(action='response.audio.done', data=data))
     assert p.samples == 0 and not p.done
+
+
+def test_cards_ignore_stale_revisions_and_never_echo_untrusted_text():
+    from tools.desk_events import cards
+    first = dict(source='codex', slot=1, revision=9, state='waiting')
+    last = dict(source='hermes', slot=3, revision=3, state='done')
+    assert cards([last, first, dict(first, revision=8, state='running')]) == (
+        'Codex 2 waiting. Hermes 2 done.')
+    for bad in ([], [first] * 257, [dict(last, command='run')]):
+        with pytest.raises(ValueError):
+            cards(bad)
+
+
+def test_moss_opus_roundtrip_excludes_padding_and_handles_exact_boundary():
+    from tools.moss_playout_probe import simulate
+    for n in (1, 959, 960, 961, 32000):
+        assert simulate(bytes(2*n)) == dict(chunks=(n+319)//320, packets=(n+959)//960,
+                                            samples=n, receipts=(n+319)//320, completed=1)
+
+
+def test_moss_cancel_drops_partial_packet_and_rejects_early_receipt():
+    from tools.moss_playout_probe import Packetizer
+    bridge = Packetizer('a', 'b', None)
+    event = dict(action='response.audio.context', data=dict(chunk_id='1', **bridge.playout.ids))
+    assert bridge.chunk(event, bytes(640)) == []
+    with pytest.raises(ValueError):
+        bridge.progress(320)
+    bridge.cancel()
+    assert not bridge.tail
+    with pytest.raises(ValueError):
+        bridge.finish(dict(action='response.audio.done', data=bridge.playout.ids))

@@ -152,8 +152,9 @@ public:
         SpiLcdDisplay::UpdateStatusBar(update_all);
         DisplayLockGuard lock(this);
 #if CONFIG_LOCAL_PAGED_SPEECH_EXPERIMENT
-        if (paging_ && !menu_ && !power_save_ && phase_ == CompanionPhase::Speaking &&
-            lv_tick_elaps(page_started_) >= 3000) {
+        if (paging_ && has_reply_ && !menu_ && !power_save_ &&
+            (phase_ == CompanionPhase::Speaking || phase_ == CompanionPhase::Idle) &&
+            lv_tick_elaps(page_started_) >= 1900) {
             if (reply_.Next([this](std::string_view t) { return ReviewFits(t, 54); }))
                 ShowSpeechPage();
             else

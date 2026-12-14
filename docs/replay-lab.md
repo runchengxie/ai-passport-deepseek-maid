@@ -16,11 +16,13 @@ python -m passport_assistant.replay_lab --config "$SERVER_CONFIG" --pcm "$FIXTUR
 
 Supply raw mono 16 kHz signed little-endian PCM16 (60 ms to 10 seconds) and a UTF-8 text file of up to 1,024 bytes. The server attenuates the audio, fades joins and repeats it to fill 192 packets of 60 ms. It expires after 15 minutes. Stop it after testing and restore the original device and service. The regular server rejects the lab messages. The lab server rejects recordings.
 
-Local wake detection follows existing settings until second 20 and is then suppressed until reboot. At about second 38 the device requests replay. The six rounds use relative sleeps, absolute deadlines, a one-packet lead, feedback, timed cancellation and retry. The last two use deadlines. Only round four reports every fourth output call. The sender adjusts timing using outstanding packets, including network transit. These are software observations before the hardware write. They cannot certify audible completion or I2S underruns.
+Local wake follows existing settings for 16 seconds. From seconds 16 to 31, the lab gates enabled wake inference on 10 ms mono frames at RMS 250 with a 600 ms hold. No pre-roll is used. Quiet speech and word beginnings may be lost. Wake is then suppressed until reboot. At about second 45 the device requests replay. The six rounds use relative sleeps, absolute deadlines, a one-packet lead, feedback, timed cancellation and retry. The last two use deadlines. Update the lab server first. New firmware declares `window=12` and reports every fourth output call in all rounds. Every mode pauses at 12 outstanding packets including transit, with a five-second timeout. Round four also adapts timing. Older firmware uses feedback only in round four. These are software observations before the hardware write. They cannot certify audible completion or I2S underruns.
 
 Run `python -m tools.replay_report "$NUMERIC_LOG"` on a single boot with PassportTrace, PassportAudio and PassportLab records. The completion check requires 192 enqueues, decodes and returned writes plus a completed turn for each uninterrupted run, and a cancellation acknowledgment on round five. Treat enqueue gaps, decoder time and gaps between write calls separately. A gap includes scheduler delays. Do not infer sound quality from these logs.
 
-## Bench observations, 2026-12-13
+Subtitles advance about every two seconds, including while idle after playback. A menu, new message or power saving interrupts or pauses paging.
+
+## Earlier observations, 2026-12-13 (only round four capped)
 
 On one ESP32-C3, the first relative run returned 192 writes, yet the maximum output gap was 555 ms. The following deadline run filled the 20-packet decoder queue and stopped. Maximum host packet generation gap was 74 ms, device enqueue gap 2,841 ms and output gap 2,558 ms. A separate boot failed at transport setup. These observations do not locate the stall within Wi-Fi, transport or scheduling. The feedback trial now pauses at 12 outstanding packets and times out after five seconds without space. This limit only applies to round four.
 
@@ -36,3 +38,10 @@ In two boots, 5-second windows ending near 11 and 16 seconds showed 68–69% CPU
 ## Isolated feedback trial
 
 A repeat also overflowed in round two. Use `--short-warmup` on the server to send only 12 packets in each of rounds 1–3. This deliberately cannot pass the full-run completeness check. On one such boot, feedback returned all 192 writes with peak decoder depth 6/20, maximum decode time 8.47 ms, enqueue gap 917 ms and output gap 845 ms. It showed four pages covering 86 of 250 ASCII bytes. A cancellation in round five was acknowledged in about 300 ms. The deadline retry in round six filled the decoder queue again. The different network conditions and warm-up lengths preclude ranking the modes. Keep feedback experimental and test transport stalls and actual sound separately.
+
+
+## Offline integration checks
+
+Run `python -m tools.desk_events --cards < "$SNAPSHOTS" > "$SUBTITLE"` to turn up to 256 simulated snapshots into one English test subtitle using the newest revision per slot. No live job access or task text is involved. Use the file as the subtitle above.
+
+Run `python -m tools.moss_playout_probe "$FIXTURE"` to simulate a pure audio session explicitly configured for PCM16 at 16 kHz. It repacks 20 ms chunks into 60 ms Opus packets. After local decoding an ideal media clock advances receipts, excluding final padding. Codec delay, transport and physical playback are not modeled. Do not forward these receipts to a live server.

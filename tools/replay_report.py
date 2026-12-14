@@ -33,6 +33,7 @@ def summarize(lines):
         row = result[current]
         if event == 'page':
             row['pages'] += 1
+            row['page_bytes'] = row.get('page_bytes', 0) + int(data['bytes'])
         if event in ('reply_done', 'cancel_done', 'cancel_sent') and int(data['rid']) == current:
             row[event] = stamp
         if event in ('enqueue', 'decode') and int(data['id']) == current:

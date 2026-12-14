@@ -91,7 +91,7 @@ void Application::Initialize() {
         }
         if (++frames % 4 == 0) {
             Schedule([this, id, count = frames]() {
-                if (id == request_id_ && protocol_ && turn_.CanPlay() && lab_round_ == 4)
+                if (id == request_id_ && protocol_ && turn_.CanPlay())
                     protocol_->SendLabProgress(count);
             });
         }
@@ -758,7 +758,7 @@ void Application::HandleWake(uint64_t token) {
 void Application::UpdateWake() {
     const bool enabled = CanUseLocalWake()
 #if CONFIG_LOCAL_REPLAY_LAB
-                         && esp_timer_get_time() < 20000000
+                         && esp_timer_get_time() < 31000000
 #endif
         ;
     if (!enabled) {

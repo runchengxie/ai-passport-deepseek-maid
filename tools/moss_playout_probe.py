@@ -54,3 +54,82 @@ class Playout:
     def cancel(self):
         self.closed = True
         self.pending.clear()
+
+
+class Packetizer:
+    """Offline pure-audio input, explicitly negotiated 16 kHz mono PCM16 only."""
+
+    def __init__(self, run, turn, codec):
+        self.playout = Playout(run, turn)
+        self.codec = codec
+        self.tail = b''
+        self.emitted = 0
+
+    def _encode(self, pcm, valid):
+        packet = self.codec.encode(pcm)
+        self.emitted += valid
+        return packet, valid
+
+    def chunk(self, context, pcm):
+        self.playout.chunk(context, pcm)
+        data = self.tail + pcm
+        end = len(data) // 1920 * 1920
+        self.tail = data[end:]
+        return [self._encode(data[i:i+1920], 960) for i in range(0, end, 1920)]
+
+    def finish(self, event):
+        receipts = self.playout.finish(event)
+        tail, self.tail = self.tail, b''
+        packets = [self._encode(tail.ljust(1920, b'\0'), len(tail)//2)] if tail else []
+        return packets, receipts
+
+    def progress(self, samples):
+        if type(samples) is not int or samples > self.emitted:
+            raise ValueError('Unsent audio')
+        return self.playout.progress(samples)
+
+    def cancel(self):
+        self.tail = b''
+        self.playout.cancel()
+
+
+def simulate(data):
+    """Loop through real Opus, advancing an ideal media clock after each decode."""
+    from passport_assistant.audio import OpusCodec
+    if not data or len(data) % 2 or len(data) > 320000:
+        raise ValueError('Expected up to 10 seconds of mono PCM16')
+    counts = dict(chunks=0, packets=0, samples=0, receipts=0, completed=0)
+    with OpusCodec() as codec:
+        bridge = Packetizer('fixture', 'one', codec)
+        ids = bridge.playout.ids
+
+        def collect(events):
+            for event in events:
+                key = 'completed' if event['action'] == 'playback.completed' else 'receipts'
+                counts[key] += 1
+
+        def decode(packets):
+            for packet, valid in packets:
+                codec.decode(packet)
+                counts['packets'] += 1
+                counts['samples'] += valid
+                collect(bridge.progress(counts['samples']))
+
+        for start in range(0, len(data), 640):
+            context = dict(action='response.audio.context', data=dict(chunk_id=str(start), **ids))
+            counts['chunks'] += 1
+            decode(bridge.chunk(context, data[start:start+640]))
+        packets, events = bridge.finish(dict(action='response.audio.done', data=ids))
+        collect(events)
+        decode(packets)
+    return counts
+
+
+if __name__ == '__main__':
+    import argparse
+    import json
+    from pathlib import Path
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('fixture', type=Path)
+    with parser.parse_args().fixture.open('rb') as stream:
+        print(json.dumps(simulate(stream.read(320001))))
