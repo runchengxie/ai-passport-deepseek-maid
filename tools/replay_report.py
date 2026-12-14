@@ -123,15 +123,51 @@ def summarize(lines, server=None):
     return dict(complete=complete, rounds=result)
 
 
+def device_results(lines):
+    """Compare sent packets with driver returns, without assuming cancelled audio drained."""
+    boot = None
+    sent, written = {}, {}
+    full = (1, 2, 3, 4, 6)
+    for line in lines:
+        device = line.startswith('device ')
+        if not device and not line.startswith('{'):
+            continue
+        event = json.loads(line[7:] if device else line)
+        if not isinstance(event, dict):
+            raise ValueError('Expected replay object')
+        fields = ('first_us', 'gap_us', 'wait_us', 'target', 'packets') if device else ()
+        if any(type(event.get(k)) is not int or event[k] < 0 for k in ('boot', 'rid', 'frames', *fields)):
+            raise ValueError('Invalid replay measurement')
+        rid = event['rid']
+        if boot is None:
+            boot = event['boot']
+        if event['boot'] != boot or not 1 <= rid <= 6 or event['frames'] > 192:
+            raise ValueError('Expected a single replay boot')
+        if device:
+            if rid not in full or rid in written:
+                raise ValueError('Unexpected drain report')
+            written[rid] = {k: event[k] for k in ('frames', *fields)}
+        else:
+            if rid in sent:
+                raise ValueError('Duplicate sender report')
+            sent[rid] = event['frames']
+    rows = {rid: dict(sent=sent.get(rid), **written.get(rid, {})) for rid in full}
+    return dict(full_replies=sum(row['sent'] == row.get('frames') == 192 for row in rows.values()),
+                cancel_round_sent=sent.get(5), rounds=rows)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('log', type=Path)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--device', action='store_true', help='Read one server log with drain reports')
     mode.add_argument('--server', type=Path)
     mode.add_argument('--link-only', action='store_true')
     args = parser.parse_args()
     with args.log.open(errors='replace') as stream:
-        if args.link_only:
+        if args.device:
+            report = device_results(stream)
+        elif args.link_only:
             report = links(stream)
         elif args.server:
             with args.server.open(errors='replace') as server:

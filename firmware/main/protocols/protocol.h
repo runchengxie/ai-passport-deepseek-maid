@@ -67,6 +67,15 @@ public:
     void SetTraceBoot(uint32_t boot) { trace_boot_ = boot; }
 #if CONFIG_LOCAL_REPLAY_LAB
     std::atomic<bool> lab_cancelled{false};
+    bool SendLabResult(uint32_t frames, int64_t first, int64_t gap, int64_t wait, unsigned target,
+                       unsigned packets) {
+        return SupportsTurnIds() &&
+               SendText("{\"type\":\"lab_result\",\"frames\":" + std::to_string(frames) +
+                        ",\"first_us\":" + std::to_string(first) + ",\"gap_us\":" +
+                        std::to_string(gap) + ",\"wait_us\":" + std::to_string(wait) +
+                        ",\"target\":" + std::to_string(target) +
+                        ",\"packets\":" + std::to_string(packets) + TurnFields() + "}");
+    }
     bool SendLabProgress(uint32_t frames) {
         return SupportsTurnIds() && SendText("{\"type\":\"lab_replay\",\"window\":12,\"frames\":" +
                                              std::to_string(frames) + TurnFields() + "}");

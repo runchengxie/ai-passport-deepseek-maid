@@ -214,3 +214,40 @@ async def test_reserve_preserves_legacy_and_control_modes(monkeypatch, rid, wind
         if window and isinstance(packet, bytes) and s.sent % 4 == 0:
             s.accept(guarded(rid, s.sent))
     assert waits == [bool(window)] * 192
+
+
+def test_result_only_once_after_playback(capsys):
+    s = ReplaySession()
+    s.accept(json.dumps(hello_ids()))
+    s.accept(guarded(3))
+    msg = dict(type='lab_result', request_id=3, frames=192, first_us=80000,
+               gap_us=60000, wait_us=45000, target=4, packets=4)
+    s.sent = 192
+    with pytest.raises(ProtocolError):
+        s.accept(json.dumps(msg))
+    s.abort()
+    for bad in [dict(request_id=2), dict(secret='text'), dict(wait_us=True),
+                dict(gap_us=-1), dict(packets=25), dict(frames=193)]:
+        with pytest.raises(ProtocolError):
+            s.accept(json.dumps(msg | bad))
+    assert s.accept(json.dumps(msg)) == []
+    with pytest.raises(ProtocolError):
+        s.accept(json.dumps(msg))
+    assert s.acknowledged == 0
+    line, = capsys.readouterr().out.splitlines()
+    assert line.startswith('device ') and json.loads(line[7:])['gap_us'] == 60000
+    assert s.accept(guarded(4))[0]['type'] == '_respond'
+
+
+async def test_usb_replay_uses_private_loopback(monkeypatch):
+    from passport_assistant.replay_lab import usb_replay
+
+    async def probe(port, uri, token):
+        assert port == 'test' and uri.startswith('ws://127.0.0.1:')
+        async with connect(uri, additional_headers={'Authorization': 'Bearer '+token},
+                           proxy=None) as ws:
+            await ws.send(json.dumps(hello_ids()))
+            assert json.loads(await ws.recv())['features']['turn_ids']
+
+    monkeypatch.setattr('passport_assistant.usb_bridge.bridge', probe)
+    await usb_replay('test', Replay(bytes(1920), 'fixture'))

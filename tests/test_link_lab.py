@@ -94,6 +94,8 @@ struct AudioService {
  std::atomic<bool> service_stopped_{false};
  std::mutex audio_queue_mutex_;
  struct Task{unsigned playback_id;};
+ struct Result{unsigned target,packets;int64_t wait_us;} lab_result_{};
+ int64_t lab_fixed_gap_us_=-1;
  std::deque<Task> audio_playback_queue_;
  std::deque<int> audio_decode_queue_;
  unsigned playback_generation_=0,writes=0;
@@ -111,7 +113,7 @@ struct AudioService {
     ++owner->playback_generation_;
     assert(ready());
    }else{
-    assert(ready()==(owner->audio_decode_queue_.size()+owner->audio_playback_queue_.size()>=4));
+    assert(ready()==(owner->audio_decode_queue_.size()+owner->audio_playback_queue_.size()>=owner->lab_result_.target));
    }
   }
  } audio_queue_cv_{this};
@@ -133,7 +135,11 @@ int main(){
  AudioService b;b.audio_playback_queue_={{3}};b.audio_queue_cv_.reset=true;
  b.AudioOutputTask();assert(!b.writes);
  AudioService c;c.audio_playback_queue_={{6}};c.audio_decode_queue_={1,2,3};
- c.AudioOutputTask();assert(c.writes==1);
+ c.AudioOutputTask();assert(c.writes==1&&c.lab_result_.target==4);
+ for(int gap:{0,59999,60000,1000000}){
+  AudioService d;d.audio_playback_queue_={{6}};d.lab_fixed_gap_us_=gap;
+  d.AudioOutputTask();assert(d.writes==1&&d.lab_result_.target==(gap>=60000?6:2));
+ }
 }
 """)
 
@@ -186,3 +192,23 @@ int main(){
  assert(!a.ExpireLabPlayback(9001234));
 }
 """)
+
+
+def test_device_results_exclude_missing_short_and_cross_boot_records():
+    from tools.replay_report import device_results
+
+    def sent(rid, n=192):
+        return json.dumps(dict(boot=1, rid=rid, frames=n, private='ignored'))
+
+    def drained(rid, n=192, boot=1):
+        return 'device ' + json.dumps(dict(boot=boot, rid=rid, frames=n, target=0, packets=0,
+                                            wait_us=0, first_us=80, gap_us=60))
+
+    lines = [sent(1), drained(1, 190), sent(2), drained(2), sent(3), sent(5, 64)]
+    report = device_results(lines)
+    assert report['full_replies'] == 1 and report['cancel_round_sent'] == 64
+    assert report['rounds'][1]['frames'] == 190 and 'frames' not in report['rounds'][3]
+    assert 'private' not in str(report)
+    for extra in [sent(1), drained(1), drained(3, boot=2), drained(5), sent(True)]:
+        with pytest.raises(ValueError):
+            device_results(lines + [extra])

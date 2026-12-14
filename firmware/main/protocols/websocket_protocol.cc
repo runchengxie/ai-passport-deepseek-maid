@@ -273,7 +273,7 @@ bool WebsocketProtocol::OpenAudioChannel() {
     EventBits_t bits =
         xEventGroupWaitBits(event_group_handle_, WEBSOCKET_PROTOCOL_SERVER_HELLO_EVENT, pdTRUE,
                             pdFALSE, pdMS_TO_TICKS(10000));
-#if CONFIG_LOCAL_REPLAY_LAB
+#if CONFIG_LOCAL_REPLAY_LAB && !CONFIG_LOCAL_USB_TRANSPORT
     ESP_LOGI("PassportLab", "event=hello_done valid=%u ms=%lld",
              unsigned(bool(bits & WEBSOCKET_PROTOCOL_SERVER_HELLO_EVENT) && !error_occurred_),
              (long long)((esp_timer_get_time() - hello_started) / 1000));

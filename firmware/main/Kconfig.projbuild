@@ -37,7 +37,7 @@ config LOCAL_IDLE_SUBTITLE_CLIP_EXPERIMENT
 
 config LOCAL_REPLAY_LAB
     bool "Bench only: six automatic fixed audio requests after startup"
-    depends on LOCAL_STANDALONE && LOCAL_PERFORMANCE_MONITOR && !LOCAL_USB_TRANSPORT
+    depends on LOCAL_STANDALONE && LOCAL_PERFORMANCE_MONITOR
     default n
     help
         Requires the dedicated offline replay server. No microphone upload.

@@ -129,6 +129,14 @@ public:
     bool IsVoiceDetected() const { return voice_detected_; }
     bool IsIdle();
     bool IsPlaybackIdle();
+#if CONFIG_LOCAL_REPLAY_LAB
+    struct LabResult {
+        uint32_t frames = 0;
+        int64_t first_us = 0, gap_us = 0, wait_us = 0;
+        unsigned target = 0, packets = 0;
+    };
+    LabResult ReadLabResult(uint32_t id);
+#endif
     bool IsCaptureIdle();
     void ResetCapture();
     bool IsWakeWordRunning() const {
@@ -201,6 +209,10 @@ private:
     TaskHandle_t audio_output_task_handle_ = nullptr;
     TaskHandle_t opus_codec_task_handle_ = nullptr;
     std::mutex audio_queue_mutex_;
+#if CONFIG_LOCAL_REPLAY_LAB
+    LabResult lab_result_;
+    int64_t lab_fixed_gap_us_ = -1;
+#endif
     std::condition_variable audio_queue_cv_;
     // Testing records up to AUDIO_TESTING_MAX_DURATION_MS, then swaps into the
     // decode queue. Both queues must share this capacity so swap() is valid.

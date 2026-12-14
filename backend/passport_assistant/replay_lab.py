@@ -4,6 +4,7 @@ import asyncio
 from array import array
 import json
 from pathlib import Path
+import secrets
 import socket
 import struct
 import sys
@@ -53,6 +54,7 @@ class ReplaySession(Session):
         self.sent = self.acknowledged = 0
         self.credit = asyncio.Event()
         self.windowed = False
+        self.reported = False
         self.stalls = 0
 
     async def wait_for_space(self):
@@ -76,6 +78,20 @@ class ReplaySession(Session):
         if msg.get('type') in ('hello', 'abort'):
             return super().accept(raw)
         rid, frames = msg.get('request_id'), msg.get('frames')
+        if msg.get('type') == 'lab_result':
+            limits = dict(first_us=180000000, gap_us=180000000, wait_us=180000000,
+                          target=6, packets=24, frames=FRAMES)
+            if (not self.turn_ids or not self.windowed or self.state != 'idle' or self.reported
+                    or type(rid) is not int or rid != self.request_id or rid == 5
+                    or set(msg) != set(limits) | {'request_id', 'type'}
+                    or any(type(msg[k]) is not int or not 0 <= msg[k] <= limit
+                           for k, limit in limits.items())
+                    or not 0 < frames <= self.sent):
+                raise ProtocolError('Invalid playback result')
+            self.reported = True
+            print('device', json.dumps(dict(boot=self.trace_boot, rid=rid,
+                                            **{k: msg[k] for k in limits})), flush=True)
+            return []
         if (msg.get('type') != 'lab_replay' or not self.turn_ids or
                 type(rid) is not int or not 1 <= rid <= len(MODES) or
                 type(frames) is not int or not 0 <= frames <= FRAMES):
@@ -92,6 +108,7 @@ class ReplaySession(Session):
             raise ProtocolError('Invalid progress')
         if self.state != 'idle' or rid <= self.request_id:
             raise ProtocolError('Unexpected replay')
+        self.reported = False
         self.windowed = bool(window)
         self.stalls = 0
         self.credit.clear()
@@ -187,9 +204,21 @@ class Replay:
         yield {'type': 'tts', 'state': 'stop'}
 
 
+async def usb_replay(port, source):
+    from .usb_bridge import bridge
+    config = Config('127.0.0.1', 0, secrets.token_urlsafe(32))
+    async with serve(config, source, session_factory=ReplaySession, on_transport=attach_socket) as server:
+        number = server.sockets[0].getsockname()[1]
+        async with asyncio.timeout(300):
+            await bridge(port, f'ws://127.0.0.1:{number}/xiaozhi/v1/', config.token)
+
+
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for arg in ('config', 'pcm', 'subtitle'):
+    transport = parser.add_mutually_exclusive_group(required=True)
+    transport.add_argument('--config', type=Path)
+    transport.add_argument('--usb-port', help='Bridge a dedicated serial device to an ephemeral loopback server')
+    for arg in ('pcm', 'subtitle'):
         parser.add_argument('--'+arg, required=True, type=Path)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--reserve', action='store_true',
@@ -200,6 +229,8 @@ async def main():
     with args.pcm.open('rb') as audio, args.subtitle.open(encoding='utf-8') as text:
         source = Replay(audio.read(320001), text.read(1025), short_warmup=args.short_warmup,
                         reserve=args.reserve)
+    if args.usb_port:
+        return await usb_replay(args.usb_port, source)
     async with serve(Config.load(args.config), source, session_factory=ReplaySession,
                      on_transport=attach_socket):
         print('Offline replay ready', flush=True)

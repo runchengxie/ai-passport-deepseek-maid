@@ -407,6 +407,20 @@ void AudioService::ObserveOutputWrite(uint32_t playback_id, size_t samples, int6
 }
 #endif
 
+#if CONFIG_LOCAL_REPLAY_LAB
+AudioService::LabResult AudioService::ReadLabResult(uint32_t id) {
+    std::lock_guard<std::mutex> lock(audio_queue_mutex_);
+    // Output observations are stable only after the final write releases this mutex.
+    if (!IsPlaybackDrainedLocked() || output_observation_id_ != id)
+        return {};
+    lab_result_.frames = output_observation_frames_;
+    lab_result_.gap_us = output_observation_max_gap_;
+    if (id == 3 && lab_result_.frames == 192)
+        lab_fixed_gap_us_ = lab_result_.gap_us;
+    return lab_result_;
+}
+#endif
+
 void AudioService::AudioOutputTask() {
 #if CONFIG_LOCAL_REPLAY_LAB
     uint32_t primed_id = 0;
@@ -423,22 +437,28 @@ void AudioService::AudioOutputTask() {
         const auto id = audio_playback_queue_.front().playback_id;
         unsigned buffered = 0;
         int64_t waited = 0;
+        if (id != primed_id)
+            lab_result_ = {};
         if (id != primed_id && LabLink::Prefill(id)) {
+            lab_result_.target = LabLink::Target(id == 6 ? lab_fixed_gap_us_ : -1);
             const auto generation = playback_generation_;
             const auto started = esp_timer_get_time();
             // Extend the initial condition wait only. The mutex is released while waiting.
             audio_queue_cv_.wait_for(lock, std::chrono::milliseconds(LabLink::kWaitMs), [&]() {
                 return service_stopped_.load() || generation != playback_generation_ ||
                        audio_playback_queue_.size() + audio_decode_queue_.size() >=
-                           LabLink::kPackets;
+                           lab_result_.target;
             });
             if (service_stopped_.load() || generation != playback_generation_ ||
                 audio_playback_queue_.empty())
                 continue;
-            primed_id = id;
+
             buffered = audio_playback_queue_.size() + audio_decode_queue_.size();
             waited = esp_timer_get_time() - started;
+            lab_result_.wait_us = waited;
+            lab_result_.packets = buffered;
         }
+        primed_id = id;
 #endif
         auto task = std::move(audio_playback_queue_.front());
         audio_playback_queue_.pop_front();
@@ -463,6 +483,10 @@ void AudioService::AudioOutputTask() {
 
 #if CONFIG_LOCAL_PERFORMANCE_MONITOR
         const auto write_started = esp_timer_get_time();
+#endif
+#if CONFIG_LOCAL_REPLAY_LAB
+        if (!lab_result_.first_us)
+            lab_result_.first_us = write_started;
 #endif
         codec_->OutputData(task.pcm);
 #if CONFIG_LOCAL_PERFORMANCE_MONITOR
