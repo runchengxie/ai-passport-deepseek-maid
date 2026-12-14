@@ -2,8 +2,11 @@
 import subprocess
 from pathlib import Path
 
+import pytest
 
-def test_actual_worker_short_write_stop_and_lease_lifetime(tmp_path):
+
+@pytest.mark.parametrize('lab', [0, 1])
+def test_actual_worker_short_write_stop_and_lease_lifetime(tmp_path, lab):
     root=Path(__file__).resolve().parents[1]
     files={
       'freertos/FreeRTOS.h':'#pragma once\nusing BaseType_t=int;\n#define pdPASS 1\n#define pdMS_TO_TICKS(x) (x)\n',
@@ -53,7 +56,7 @@ uint32_t esp_random(){static uint32_t id=122;return ++id;}
 int64_t esp_timer_get_time(){return clock_us.fetch_add(10000);}
 bool usb_serial_jtag_is_driver_installed(){return installed;}
 bool usb_serial_jtag_is_connected(){return attached;}
-int usb_serial_jtag_driver_install(usb_serial_jtag_driver_config_t* c){assert(c->tx_buffer_size==512&&c->rx_buffer_size==512);if(install_fail)return -1;installed=true;return 0;}
+int usb_serial_jtag_driver_install(usb_serial_jtag_driver_config_t* c){assert(c->tx_buffer_size==512&&c->rx_buffer_size==(CONFIG_LOCAL_REPLAY_LAB ? 2048 : 512));if(install_fail)return -1;installed=true;return 0;}
 int usb_serial_jtag_driver_uninstall(){installed=false;return 0;}
 int usb_serial_jtag_write_bytes(const void* p,size_t size,uint32_t){
  if(stall)return 0;
@@ -99,5 +102,5 @@ int main(){
 }
 ''')
     binary=tmp_path/'worker'
-    subprocess.run(['c++','-std=c++23','-pthread','-Wall','-Wextra','-Werror','-I',str(tmp_path),'-I',str(root),str(src),str(root/'firmware/main/local_terminal/usb_serial_link.cc'),'-o',str(binary)],check=True)
+    subprocess.run(['c++',f'-DCONFIG_LOCAL_REPLAY_LAB={lab}','-std=c++23','-pthread','-Wall','-Wextra','-Werror','-I',str(tmp_path),'-I',str(root),str(src),str(root/'firmware/main/local_terminal/usb_serial_link.cc'),'-o',str(binary)],check=True)
     subprocess.run([str(binary)],check=True,timeout=8)
