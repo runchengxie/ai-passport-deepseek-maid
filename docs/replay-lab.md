@@ -93,3 +93,31 @@ The welcome clip at 1/64 amplitude retained 192/206 frames with the adaptive gat
 Across four boots, the first 1,250 reported frames per boot included 0, 45, 5 and 125 skipped frames (175/5,000, or 3.5%). The two 5-second windows ending near seconds 11 and 16 averaged 68.6% CPU with ordinary wake. Windows ending near seconds 21 and 26 averaged 67.4% with adaptive gating. The short sequential samples lack controlled background sound and wake labels. Keep this gate off in ordinary use.
 
 The three subsequent boots intended for `--reserve` all failed at connection setup before any replay request reached the handler. A local unauthenticated WebSocket handshake received the expected HTTP 401. This does not establish device reachability. Faster refill passed host tests only. A device comparison remains open.
+
+## Connection and startup buffer trial
+
+Use the same lab build with `--reserve`. Run `python -m tools.replay_report "$NUMERIC_LOG" --link-only` to inspect setup even after a fault. The normal report still rejects faulty boots.
+
+- `upgrade_ok` covers TCP establishment and WebSocket upgrade together. A failed connect reports an error category and the numeric native code. In the pinned ESP TCP implementation a native socket timeout is distinct from a WebSocket handshake timeout (zero native code). `hello_done` measures the subsequent application handshake.
+- Only the lab connection worker retries once, after 1.2 seconds, for selected native TCP connection errors. It checks for cancellation before each attempt. No retry follows a refused upgrade, an application handshake error or an interrupted request. Never infer that a sent request is safe to repeat.
+- Rounds 3 and 6 wait at the start of output until four packets are present in the compressed and PCM queues together or 160 ms elapse. The condition wait releases the queue mutex. Decoder reset or shutdown interrupts it. No buffer is added to the heap. Round 1 uses the same faster refill schedule without this wait. `prefill_wait_us` measures the wait and `first_write_ms` measures the interval between reply start and the first output callback, not time to audible speech.
+
+Run `python -m tools.moss_loopback` with the backend installed. This local WebSocket fixture drops a stream between context and binary data, then tests an independent stream of synthetic silence. It models a subset of [MOSS-Live audio events](https://platform.moss.cn/docs/reference/moss-live/) after negotiation. Receipts use a simulated clock. No live API authentication, audio capture or provider calls occur.
+
+### Bench results, 2026-12-14
+
+Firmware `82abb4d`, ESP-IDF 6.1.1, one C3. The first boot upgraded in 712 ms and completed the application handshake in 283 ms. The sender produced 16 packets and received cumulative feedback for four. It waited five seconds for more credit and stopped. The device logged a 31.6-second gap between output calls and a remote alert. The second boot reported a WebSocket upgrade timeout (native code zero, total connection attempt 27,036 ms). These are different failure stages. Neither measurement identifies the physical cause.
+
+A subsequent lab-only change expires an active reply after eight seconds without audio, checked on the main tick and before accepting a late audio packet. It invalidates the turn instead of resuming old playback. The threshold allows the five-second sender timeout and three seconds for an alert. This is a software deadline and cannot interrupt a blocked main task. The earlier physical runs did not include this change.
+
+The third boot of the same firmware completed all six rounds with `--reserve`. TCP plus upgrade took 1,243 ms, application handshake 242 ms. All five full replies logged 192 enqueues, decodes and writes each. Round 5 acknowledged cancellation in about 90 ms. Neither successful boot required automatic reconnection. The retry success path was exercised with simulated errors on the host.
+
+| Round | First output callback (ms) | Prefill (ms) | Max output gap (ms) | Max callback arrival gap (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 Faster refill | 100 | — | 179.6 | 422 |
+| 2 Deadline | 140 | — | 5.4 | 128 |
+| 3 Faster refill + four packets | 140 | 14 | 1.2 | 207 |
+| 4 Deadline | 100 | — | 71.3 | 128 |
+| 6 Faster refill + four packets | 160 | 31 | 879.1 | 1222 |
+
+Round 6 included three TCP retransmissions and a 1,132 ms wait for credit. Four 60 ms packets cannot cover a full second of lost arrivals. Arrival conditions differed across rounds. This single run cannot establish a preferred mode. Software output gaps do not certify audible playback.

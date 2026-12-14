@@ -12,6 +12,9 @@
 #include "display.h"
 #include "endpoint.h"
 #include "heap_checks.h"
+#if CONFIG_LOCAL_REPLAY_LAB
+#include "lab_link.h"
+#endif
 #include "power_policy.h"
 #include "request_error.h"
 #include "settings.h"
@@ -476,6 +479,10 @@ void Application::HandleAutomaticStop() {
 }
 
 void Application::CancelTurn() {
+#if CONFIG_LOCAL_REPLAY_LAB
+    if (protocol_)
+        protocol_->lab_cancelled = true;
+#endif
     ++connection_;  // Reject queued callbacks before closing any transport.
     turn_.Cancel();
     armed_wake_token_ = 0;
@@ -526,6 +533,11 @@ void Application::ConfigureProtocol(uint64_t connection) {
         ScheduleSized(bytes, [this, connection, owned]() {
             if (!MatchesReply(connection, (*owned)->request_id) || !turn_.CanPlay())
                 return;
+#if CONFIG_LOCAL_REPLAY_LAB
+            if (ExpireLabPlayback(esp_timer_get_time()))
+                return;
+            lab_last_media_ = esp_timer_get_time();
+#endif
             if (first_audio_) {
                 first_audio_ = false;
                 Trace("audio_received");
@@ -661,6 +673,7 @@ void Application::HandleReplyStart() {
         return;
     Trace("reply_start");
 #if CONFIG_LOCAL_REPLAY_LAB
+    lab_last_media_ = esp_timer_get_time();
     if (lab_round_ == 5)
         lab_cancel_ = esp_timer_get_time() + 3000000;
 #endif
@@ -712,8 +725,18 @@ void Application::StateChanged() {
 }
 
 #if CONFIG_LOCAL_REPLAY_LAB
+bool Application::ExpireLabPlayback(int64_t now) {
+    if (!turn_.CanPlay() || !LabLink::Expired(lab_last_media_, now))
+        return false;
+    TraceFault("media_timeout");
+    Fail(Lang::Strings::SERVER_TIMEOUT);
+    return true;
+}
+
 void Application::RunReplayLab() {
     const auto now = esp_timer_get_time();
+    if (ExpireLabPlayback(now))
+        return;
     if (lab_cancel_ && now >= lab_cancel_ && turn_.CanPlay()) {
         lab_cancel_ = 0;
         CancelCurrentTurn();

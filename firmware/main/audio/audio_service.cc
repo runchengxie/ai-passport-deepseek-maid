@@ -1,6 +1,7 @@
 #include "audio_service.h"
 #if CONFIG_LOCAL_REPLAY_LAB
 #include "local_terminal/lab_gate.h"
+#include "local_terminal/lab_link.h"
 #endif
 #include <esp_log.h>
 #include <cstring>
@@ -407,6 +408,9 @@ void AudioService::ObserveOutputWrite(uint32_t playback_id, size_t samples, int6
 #endif
 
 void AudioService::AudioOutputTask() {
+#if CONFIG_LOCAL_REPLAY_LAB
+    uint32_t primed_id = 0;
+#endif
     while (true) {
         std::unique_lock<std::mutex> lock(audio_queue_mutex_);
         audio_queue_cv_.wait(
@@ -415,12 +419,38 @@ void AudioService::AudioOutputTask() {
             break;
         }
 
+#if CONFIG_LOCAL_REPLAY_LAB
+        const auto id = audio_playback_queue_.front().playback_id;
+        unsigned buffered = 0;
+        int64_t waited = 0;
+        if (id != primed_id && LabLink::Prefill(id)) {
+            const auto generation = playback_generation_;
+            const auto started = esp_timer_get_time();
+            // Extend the initial condition wait only. The mutex is released while waiting.
+            audio_queue_cv_.wait_for(lock, std::chrono::milliseconds(LabLink::kWaitMs), [&]() {
+                return service_stopped_.load() || generation != playback_generation_ ||
+                       audio_playback_queue_.size() + audio_decode_queue_.size() >=
+                           LabLink::kPackets;
+            });
+            if (service_stopped_.load() || generation != playback_generation_ ||
+                audio_playback_queue_.empty())
+                continue;
+            primed_id = id;
+            buffered = audio_playback_queue_.size() + audio_decode_queue_.size();
+            waited = esp_timer_get_time() - started;
+        }
+#endif
         auto task = std::move(audio_playback_queue_.front());
         audio_playback_queue_.pop_front();
         output_in_flight_ = true;
         audio_queue_cv_.notify_all();
         lock.unlock();
 
+#if CONFIG_LOCAL_REPLAY_LAB
+        if (buffered)
+            ESP_LOGI("PassportLab", "event=prefill id=%lu packets=%u wait_us=%lld",
+                     (unsigned long)id, buffered, (long long)waited);
+#endif
         if (!codec_->output_enabled()) {
             esp_timer_stop(audio_power_timer_);
             esp_timer_start_periodic(audio_power_timer_, AUDIO_POWER_CHECK_INTERVAL_MS * 1000);

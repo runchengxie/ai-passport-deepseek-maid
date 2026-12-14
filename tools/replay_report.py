@@ -34,6 +34,25 @@ def join_timings(result, boot, server):
         raise ValueError('Missing host round')
 
 
+def links(lines):
+    """Extract only setup counters, including boots that failed before round one."""
+    records = []
+    fields = {'link_failed': ('attempt', 'ms', 'native'), 'upgrade_ok': ('attempt', 'ms'),
+              'hello_send_failed': (), 'hello_done': ('valid', 'ms')}
+    for line in lines:
+        match = re.search(r'PassportLab:? event=(\w+)(.*)', line)
+        if not match or match[1] not in fields:
+            continue
+        data = dict(re.findall(r'(\w+)=(\w+)', match[2]))
+        row = {key: int(data[key]) for key in fields[match[1]]}
+        if match[1] == 'link_failed':
+            error = data.get('error')
+            row['error'] = error if error in ('timeout', 'connect_failed', 'protocol_error',
+                                               'transmit_failed', 'dns_failed') else 'other'
+        records.append(dict(event=match[1], **row))
+    return records
+
+
 def summarize(lines, server=None):
     boot = None
     result = {}
@@ -65,6 +84,11 @@ def summarize(lines, server=None):
         if current is None:
             continue
         row = result[current]
+        if event == 'prefill' and int(data['id']) == current:
+            row['prefill_packets'] = int(data['packets'])
+            row['prefill_wait_us'] = int(data['wait_us'])
+        if event == 'audio_write' and int(data['rid']) == current:
+            row['first_write_ms'] = stamp - row['start_ms']
         if event == 'receive' and int(data['id']) == current:
             row['receive_frames'] = int(data['frames'])
             row['receive_gap_us'] = int(data['gap_us'])
@@ -102,10 +126,14 @@ def summarize(lines, server=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('log', type=Path)
-    parser.add_argument('--server', type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--server', type=Path)
+    mode.add_argument('--link-only', action='store_true')
     args = parser.parse_args()
     with args.log.open(errors='replace') as stream:
-        if args.server:
+        if args.link_only:
+            report = links(stream)
+        elif args.server:
             with args.server.open(errors='replace') as server:
                 report = summarize(stream, server)
         else:
