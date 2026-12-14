@@ -204,12 +204,33 @@ class Replay:
         yield {'type': 'tts', 'state': 'stop'}
 
 
-async def usb_replay(port, source):
+async def rust_bridge(executable, port, number, token):
+    process = await asyncio.create_subprocess_exec(
+        str(executable.resolve(strict=True)), port, str(number), stdin=asyncio.subprocess.PIPE)
+    try:
+        await process.communicate(token.encode('ascii'))
+        if process.returncode:
+            raise RuntimeError('Rust USB bridge failed')
+    finally:
+        if process.returncode is None:
+            try:
+                process.terminate()
+                await asyncio.wait_for(process.wait(), 3)
+            except TimeoutError:
+                process.kill()
+                await process.wait()
+            except ProcessLookupError:
+                await process.wait()
+
+
+async def usb_replay(port, source, passportd=None):
     from .usb_bridge import bridge
     config = Config('127.0.0.1', 0, secrets.token_urlsafe(32))
     async with serve(config, source, session_factory=ReplaySession, on_transport=attach_socket) as server:
         number = server.sockets[0].getsockname()[1]
         async with asyncio.timeout(300):
+            if passportd is not None:
+                return await rust_bridge(passportd, port, number, config.token)
             await bridge(port, f'ws://127.0.0.1:{number}/xiaozhi/v1/', config.token)
 
 
@@ -225,12 +246,15 @@ async def main():
                        help='Alternate bounded faster refill with deadline control rounds')
     modes.add_argument('--short-warmup', action='store_true',
                         help='Limit rounds 1–3 to 12 packets for isolated feedback trials')
+    parser.add_argument('--passportd', type=Path, help='Explicit Rust lab bridge executable for --usb-port')
     args = parser.parse_args()
+    if args.passportd and not args.usb_port:
+        parser.error('--passportd requires --usb-port')
     with args.pcm.open('rb') as audio, args.subtitle.open(encoding='utf-8') as text:
         source = Replay(audio.read(320001), text.read(1025), short_warmup=args.short_warmup,
                         reserve=args.reserve)
     if args.usb_port:
-        return await usb_replay(args.usb_port, source)
+        return await usb_replay(args.usb_port, source, args.passportd)
     async with serve(Config.load(args.config), source, session_factory=ReplaySession,
                      on_transport=attach_socket):
         print('Offline replay ready', flush=True)

@@ -13,6 +13,7 @@
 | 尝试 USB | [USB 通道与验收边界](usb-transport.zh-CN.md) |
 | 查看 C3 优化实验 | [分页字幕、音频调度与桌面模式](c3-lab.zh-CN.md) |
 | 自动测试设备播放 | [离线自动回放](replay-lab.zh-CN.md) |
+| 对比 Rust 和 Python 的 USB 桥接 | [Rust 实验和设备结果](rust-usb.zh-CN.md) |
 | 看哪些功能实际测过 | [当前验证状态](validation-status.zh-CN.md)、[硬件记录](hardware-validation.md) |
 | 编译或修改代码 | [开发指南](development.zh-CN.md)、[架构说明（英文）](architecture.md) |
 | 复现离线压力测试、了解异常重启排查 | [稳定性与压力测试](runtime-stability.zh-CN.md) |

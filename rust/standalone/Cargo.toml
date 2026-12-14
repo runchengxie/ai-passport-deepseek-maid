@@ -1,0 +1,14 @@
+[workspace]
+
+[package]
+name = "passport-queue-probe"
+edition = "2021"
+version = "0.1.0"
+publish = false
+
+[dependencies]
+passport-protocol = { path = "../protocol" }
+embassy-sync = "0.9"
+
+[target.'cfg(target_os = "none")'.dependencies]
+esp-hal = { version = "1", features = ["esp32c3", "unstable"] }
