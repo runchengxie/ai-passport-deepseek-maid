@@ -131,3 +131,26 @@ The third boot of the same firmware completed all six rounds with `--reserve`. T
 | 6 Faster refill + four packets | 160 | 31 | 879.1 | 1222 |
 
 Round 6 included three TCP retransmissions and a 1,132 ms wait for credit. Four 60 ms packets cannot cover a full second of lost arrivals. Arrival conditions differed across rounds. This single run cannot establish a preferred mode. Software output gaps do not certify audible playback.
+
+### USB and Wi-Fi comparison, 2026-12-14
+
+Use the larger USB receive ring for further bench work. On one C3, the 512-byte USB build (`8b94231`) returned 190, 192, 189, 190 and 192 writes for rounds 1, 2, 3, 4 and 6. The sender produced 192 packets each time. Round 3 had a maximum gap of just 0.35 ms despite the short count. Round 6 correctly fell back to four packets. These counters cannot locate where the missing frames were lost.
+
+With the 2,048-byte USB ring (`b155570`), all four uninterrupted replies before the host bridge process ended during the first trial reached 192 writes. There was no round 6 report. A separate reboot completed the sequence below. The comparison uses the same 11.52 s fixture, 240-byte subtitle, paged display and `--reserve`. Round 5 was deliberately interrupted. All times are on the device, in milliseconds.
+
+| Connection and boot | Round | Target | Writes | First write | Max gap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| USB 2 KiB | 1 | 0 | 192 | 112.9 | 5.24 |
+| USB 2 KiB | 2 | 0 | 192 | 102.7 | 20.88 |
+| USB 2 KiB | 3 | 4 | 192 | 97.4 | 0.365 |
+| USB 2 KiB | 4 | 0 | 192 | 22.5 | 39.81 |
+| USB 2 KiB | 6 | 2 | 192 | 23.8 | 3.88 |
+| Wi-Fi A | 1 | 0 | 192 | 707.5 | 1656.25 |
+| Wi-Fi A | 2 | 0 | 192 | 363.2 | 1918.86 |
+| Wi-Fi A | 3 | 4 | 192 | 3959.5 | 7197.54 |
+
+On USB, round 6 started 73.6 ms sooner than round 3. Its longest gap increased by 3.5 ms. The rounds were sequential, so the measurements do not isolate the causal effect of queue depth.
+
+Wi-Fi A used the same firmware source as the first USB test. Round 3 waited only 17 ms for prefill. Its longest receive gap was 7,404 ms, with up to 3.6 ms for main-task dispatch and 6.7 ms for a decode. The host recorded six TCP retransmissions. Round 4 stopped after 12 sends and five seconds without credit. The device reported `media_timeout`. Rounds 5 and 6 did not run.
+
+The minimum reported internal free heap on Wi-Fi A was 61,104 bytes. Wi-Fi B failed to connect after 18.25 seconds (native error 113). It never entered playback. Neither boot evaluated the adaptive round on Wi-Fi. Investigate delivery and credit delays before spending more RAM on playback queues. These sequential trials on one device do not establish a general transport ranking or audible quality. The regular firmware remains unchanged.
