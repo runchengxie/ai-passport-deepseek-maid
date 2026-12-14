@@ -15,3 +15,10 @@ c++ -std=c++23 -Wall -Wextra -Werror -DPASSPORT_RUST_WIRE=1 -Ifirmware/main rust
   "$CARGO_TARGET_DIR/release/libpassport_c3.a" -ldl -lpthread -o "$CARGO_TARGET_DIR/ffi-test"
 "$CARGO_TARGET_DIR/ffi-test"
 python -m tools.rust_bridge_probe "$CARGO_TARGET_DIR/release/passportd"
+(
+  cd rust/standalone
+  cargo fmt --check
+  cargo test --locked
+  cargo build --locked --release --target riscv32imc-unknown-none-elf
+  cargo clippy --locked --release --target riscv32imc-unknown-none-elf -- -D warnings
+)
