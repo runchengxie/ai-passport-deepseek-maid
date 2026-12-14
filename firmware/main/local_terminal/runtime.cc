@@ -476,6 +476,10 @@ void Application::HandleAutomaticStop() {
 }
 
 void Application::CancelTurn() {
+#if CONFIG_LOCAL_REPLAY_LAB
+    if (protocol_)
+        protocol_->lab_cancelled = true;
+#endif
     ++connection_;  // Reject queued callbacks before closing any transport.
     turn_.Cancel();
     armed_wake_token_ = 0;

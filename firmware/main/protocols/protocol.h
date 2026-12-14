@@ -2,6 +2,7 @@
 #define PROTOCOL_H
 
 #include <cJSON.h>
+#include <atomic>
 #include <chrono>
 #include <functional>
 #include <string>
@@ -65,6 +66,7 @@ public:
     void SetRequestId(uint32_t id) { request_id_ = id; }
     void SetTraceBoot(uint32_t boot) { trace_boot_ = boot; }
 #if CONFIG_LOCAL_REPLAY_LAB
+    std::atomic<bool> lab_cancelled{false};
     bool SendLabProgress(uint32_t frames) {
         return SupportsTurnIds() && SendText("{\"type\":\"lab_replay\",\"window\":12,\"frames\":" +
                                              std::to_string(frames) + TurnFields() + "}");

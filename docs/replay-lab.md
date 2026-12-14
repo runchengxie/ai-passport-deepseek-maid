@@ -93,3 +93,13 @@ The welcome clip at 1/64 amplitude retained 192/206 frames with the adaptive gat
 Across four boots, the first 1,250 reported frames per boot included 0, 45, 5 and 125 skipped frames (175/5,000, or 3.5%). The two 5-second windows ending near seconds 11 and 16 averaged 68.6% CPU with ordinary wake. Windows ending near seconds 21 and 26 averaged 67.4% with adaptive gating. The short sequential samples lack controlled background sound and wake labels. Keep this gate off in ordinary use.
 
 The three subsequent boots intended for `--reserve` all failed at connection setup before any replay request reached the handler. A local unauthenticated WebSocket handshake received the expected HTTP 401. This does not establish device reachability. Faster refill passed host tests only. A device comparison remains open.
+
+## Connection and startup buffer trial
+
+Use the same lab build with `--reserve`. Run `python -m tools.replay_report "$NUMERIC_LOG" --link-only` to inspect setup even after a fault. The normal report still rejects faulty boots.
+
+- `upgrade_ok` covers TCP establishment and WebSocket upgrade together. A failed connect reports an error category and the numeric native code. In the pinned ESP TCP implementation a native socket timeout is distinct from a WebSocket handshake timeout (zero native code). `hello_done` measures the subsequent application handshake.
+- Only the lab connection worker retries once, after 1.2 seconds, for selected native TCP connection errors. It checks for cancellation before each attempt. No retry follows a refused upgrade, an application handshake error or an interrupted request. Never infer that a sent request is safe to repeat.
+- Rounds 3 and 6 wait at the start of output until four packets are present in the compressed and PCM queues together or 160 ms elapse. The condition wait releases the queue mutex. Decoder reset or shutdown interrupts it. No buffer is added to the heap. Round 1 uses the same faster refill schedule without this wait. `prefill_wait_us` measures the wait and `first_write_ms` measures the interval between reply start and the first output callback, not time to audible speech.
+
+Run `python -m tools.moss_loopback` with the backend installed. This local WebSocket fixture drops a stream between context and binary data, then tests an independent stream of synthetic silence. It models a subset of [MOSS-Live audio events](https://platform.moss.cn/docs/reference/moss-live/) after negotiation. Receipts use a simulated clock. No live API authentication, audio capture or provider calls occur.
