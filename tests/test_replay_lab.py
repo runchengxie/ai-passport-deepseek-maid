@@ -174,3 +174,43 @@ async def test_cancel_while_out_of_credit_then_retry_over_websocket(monkeypatch,
     assert all(e['max_yield_us'] >= 0 and e['max_credit_us'] >= 0 for e in events)
     if sys.platform == 'linux':
         assert all(e['tcp_retransmits'] is not None and e['max_srtt_us'] is not None for e in events)
+
+
+async def test_reserve_refill_is_bounded_and_window_only(monkeypatch):
+    delays = []
+
+    async def capture(delay):
+        delays.append(delay)
+
+    monkeypatch.setattr(asyncio, 'sleep', capture)
+    with pytest.raises(ValueError):
+        Replay(bytes(1920), 'text', short_warmup=True, reserve=True)
+    for rid in (1, 3, 6):
+        s = ReplaySession()
+        s.accept(json.dumps(hello_ids()))
+        s.accept(guarded(rid))
+        delays.clear()
+        async for packet in Replay(bytes(1920), 'fixture', reserve=True).respond(s):
+            if isinstance(packet, bytes):
+                assert s.sent - s.acknowledged <= 12
+                if s.sent % 12 == 0:
+                    s.accept(guarded(rid, s.sent))
+        assert len(delays) == 192
+        assert delays[:11] == [.030]*8 + [.060]*3
+
+
+@pytest.mark.parametrize('rid,window', [(1, 0), (2, 12), (4, 12), (5, 12)])
+async def test_reserve_preserves_legacy_and_control_modes(monkeypatch, rid, window):
+    waits = []
+
+    async def wait(clock):
+        waits.append(clock.deadlines)
+
+    monkeypatch.setattr('passport_assistant.replay_lab.PlaybackClock.wait', wait)
+    s = ReplaySession()
+    s.accept(json.dumps(hello_ids()))
+    s.accept(guarded(rid, window=window))
+    async for packet in Replay(bytes(1920), 'fixture', reserve=True).respond(s):
+        if window and isinstance(packet, bytes) and s.sent % 4 == 0:
+            s.accept(guarded(rid, s.sent))
+    assert waits == [bool(window)] * 192

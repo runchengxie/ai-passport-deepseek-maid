@@ -71,3 +71,25 @@ One ESP32-C3 ran ESP-IDF 6.1.1, firmware source `f37fa83`. The first boot had a 
 Round five took about 2.1 seconds to acknowledge cancellation. The five full trials avoided overflow. Network conditions may change even within one boot. This cannot rank pacing strategies or establish continuous sound. Measure network transit, buffering and hardware playout clocks separately.
 
 The 240-byte ASCII subtitle contained four simulated jobs and explanatory text. Rounds one and six logged 12 pages totaling 240 bytes each. The final page appeared about 10.9 seconds after round six drained. Later requests or cancellation interrupted other rounds. UI calls cannot establish physical readability. Three pages advanced after the cancellation acknowledgment in round five. A subsequent host-tested fix stops automatic paging on cancellation while preserving manual review. The device results precede that fix.
+
+## Adaptive gate and timing trials, 2026-12-13
+
+On one C3 running `d452d4f`, a six-round run completed with 960 returned writes across the five full replies. Round five acknowledged cancellation after about 50 ms with no subsequent page before the next reply. No speaker recording was made.
+
+| Round | TCP retransmits | Peak sampled smoothed RTT (ms) | Max credit wait (ms) | Max callback gap (ms) | Max dispatch (ms) | Max output gap (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Relative | 2 | 475 | 577 | 640 | 1.8 | 632 |
+| Deadline | 1 | 333 | 106 | 226 | 2.4 | 78 |
+| Early packet | 2 | 206 | 365 | 434 | 7.3 | 270 |
+| Feedback | 2 | 334 | 116 | 569 | 6.1 | 397 |
+| Retry | 0 | 796 | 888 | 950 | 3.5 | 915 |
+
+The longest gap occurred without a TCP retransmission during that reply. Main-task dispatch and decode each stayed below 8 ms in these full replies. Investigate transport and feedback timing first. The counters cannot isolate radio conditions or prove that one stage caused the delay.
+
+To compare refill schedules, add `--reserve` to the server command with window-capable firmware. Rounds 1, 3 and 6 wait 30 ms after sending if fewer than nine packets are outstanding, otherwise 60 ms. Rounds 2, 4 and 5 use deadlines. The 12-packet cap remains. Outstanding counts include network transit and are not a direct measure of buffered audio. This option excludes short warm-up.
+
+The welcome clip at 1/64 amplitude retained 192/206 frames with the adaptive gate after silent calibration, versus zero with the fixed gate. With uniform noise of peak 450 the adaptive gate suppressed both background alone and the quiet clip mixed into it. Synthetic single-sample impulses spaced 500 ms apart kept all 1,000 frames open with the 600 ms hold. No microphone waveform was retained to confirm whether such impulses occurred on the device.
+
+Across four boots, the first 1,250 reported frames per boot included 0, 45, 5 and 125 skipped frames (175/5,000, or 3.5%). The two 5-second windows ending near seconds 11 and 16 averaged 68.6% CPU with ordinary wake. Windows ending near seconds 21 and 26 averaged 67.4% with adaptive gating. The short sequential samples lack controlled background sound and wake labels. Keep this gate off in ordinary use.
+
+The three subsequent boots intended for `--reserve` all failed at connection setup before any replay request reached the handler. A local unauthenticated WebSocket handshake received the expected HTTP 401. This does not establish device reachability. Faster refill passed host tests only. A device comparison remains open.

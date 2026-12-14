@@ -37,6 +37,17 @@ def compare(pcm, binary):
                        adaptive=result[200:].count(b'1'), first=None if first < 0 else first)
 
 
+def bursts(binary):
+    """10 ms synthetic impulses during 10 s of silence after a 2 s warm-up."""
+    for period in (25, 50, 75, 100):
+        data = array('h', [0]) * (1200 * 160)
+        for frame in range(200, 1200, period):
+            data[frame*160] = 8000
+        result = subprocess.run([str(binary)], input=data.tobytes(), capture_output=True,
+                                check=True, timeout=5).stdout
+        yield dict(interval_ms=period*10, frames=1000, adaptive=result[200:].count(b'1'))
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('fixture', type=Path)
@@ -47,4 +58,6 @@ if __name__ == '__main__':
         subprocess.run(['g++', '-std=c++17', '-I', str(root/'firmware/main'),
                         str(root/'tools/lab_gate_probe.cc'), '-o', str(binary)], check=True)
         for row in compare(stream.read(320001), binary):
+            print(json.dumps(row))
+        for row in bursts(binary):
             print(json.dumps(row))

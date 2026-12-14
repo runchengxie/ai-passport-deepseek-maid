@@ -7,7 +7,7 @@ import pytest
 
 from passport_assistant.replay_lab import LinkStats
 from test_standalone_terminal import ROOT, compile_run
-from tools.compare_wake_gates import compare
+from tools.compare_wake_gates import bursts, compare
 from tools.replay_report import summarize
 
 
@@ -41,6 +41,8 @@ def test_offline_comparison_uses_device_code(tmp_path):
     assert rows[3]['fixed'] == 0 and rows[3]['adaptive'] == 20
     assert rows[4]['fixed'] == 20 and rows[4]['adaptive'] == 0
     assert rows[8]['adaptive'] == 0
+    pulses = list(bursts(binary))
+    assert pulses[1]['adaptive'] == 1000 and pulses[-1]['adaptive'] == 610
     with pytest.raises(ValueError):
         list(compare(b'x', binary))
 
