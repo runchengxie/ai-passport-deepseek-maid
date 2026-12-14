@@ -251,3 +251,48 @@ async def test_usb_replay_uses_private_loopback(monkeypatch):
 
     monkeypatch.setattr('passport_assistant.usb_bridge.bridge', probe)
     await usb_replay('test', Replay(bytes(1920), 'fixture'))
+
+
+async def test_credit_samples_are_separate_from_driver_receipts():
+    from passport_assistant.replay_lab import CreditProbe
+
+    class Stats:
+        samples = iter([None, 0, 3])
+
+        def sample(self):
+            return next(self.samples)
+
+    s = ReplaySession()
+    s.accept(json.dumps(hello_ids()))
+    s.accept(guarded(1))
+    s.sent = 12
+    s.last_progress = asyncio.get_running_loop().time()-1
+    probe = CreditProbe(s, Stats())
+    for _ in range(3):
+        probe.timer.cancel()
+        probe._sample()
+    s.accept(guarded(1, 4))
+    progress = s.last_progress
+    s.accept(guarded(1, 4))
+    assert s.last_progress == progress
+    probe.timer.cancel()
+    probe._sample()
+    result = probe.finish()
+    assert result['full_at_frame'] == 12 and result['progress_age_ms'] >= 1000
+    assert [result['full_tcp_'+k] for k in ('pending', 'clear', 'unknown')] == [1, 1, 1]
+    assert probe.timer.cancelled()
+
+
+def test_report_preserves_old_boot_compatibility_and_validates_new_probe():
+    from tools.replay_report import join_timings
+    old = dict(boot=1, rid=1, frames=192, stalls=3, tcp_retransmits=None,
+               max_srtt_us=None, max_credit_us=1200, max_yield_us=700)
+    fresh = dict(loop_lag_us=3700, full_tcp_pending=3, full_tcp_clear=1,
+                 full_tcp_unknown=0, progress_age_ms=480, full_at_frame=12)
+    for fields in [{}, fresh]:
+        output = {1: {}}
+        join_timings(output, 1, [json.dumps(old | fields)])
+        assert output[1]['host'].get('full_tcp_pending') == fields.get('full_tcp_pending')
+    for bad in [dict(loop_lag_us=1), fresh | dict(full_tcp_pending=True)]:
+        with pytest.raises(ValueError):
+            join_timings({1: {}}, 1, [json.dumps(old | bad)])

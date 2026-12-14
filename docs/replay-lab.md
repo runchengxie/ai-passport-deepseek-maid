@@ -154,3 +154,19 @@ On USB, round 6 started 73.6 ms sooner than round 3. Its longest gap increased b
 Wi-Fi A used the same firmware source as the first USB test. Round 3 waited only 17 ms for prefill. Its longest receive gap was 7,404 ms, with up to 3.6 ms for main-task dispatch and 6.7 ms for a decode. The host recorded six TCP retransmissions. Round 4 stopped after 12 sends and five seconds without credit. The device reported `media_timeout`. Rounds 5 and 6 did not run.
 
 The minimum reported internal free heap on Wi-Fi A was 61,104 bytes. Wi-Fi B failed to connect after 18.25 seconds (native error 113). It never entered playback. Neither boot evaluated the adaptive round on Wi-Fi. Investigate delivery and credit delays before spending more RAM on playback queues. These sequential trials on one device do not establish a general transport ranking or audible quality. The regular firmware remains unchanged.
+
+### Wi-Fi C, 2026-12-14
+
+One more boot of the same Wi-Fi application (`8b94231`) completed all six rounds with the same files and `--reserve`. Five replies each recorded 192 receptions, enqueues, decodes and returned writes. Round 5 acknowledged cancellation after 98 ms. The prior failures remain relevant.
+
+| Round | Prefill target | First write ms | Max write gap ms | Max receive gap ms | Max credit wait ms | TCP retransmissions |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 0 | 117.0 | 354.1 | 457.0 | 354.5 | 1 |
+| 2 | 0 | 106.4 | 496.3 | 563.7 | 410.9 | 2 |
+| 3 | 4 | 134.3 | 0.8 | 145.6 | 51.4 | 0 |
+| 4 | 0 | 113.1 | 8.6 | 130.1 | 0.1 | 0 |
+| 6 | 2 | 124.2 | 4.2 | 199.8 | 95.1 | 1 |
+
+Use `python -m tools.replay_report "$NUMERIC_LOG" --server "$SERVER_LOG"` to inspect each round. A host timer samples every 50 ms. When all 12 credits are in use, `full_tcp_pending`, `full_tcp_clear` and `full_tcp_unknown` count samples with nonzero, zero or unavailable Linux TCP unacknowledged segment counts. `progress_age_ms` is the largest sampled time since the last advancing device progress message or the first send. `full_at_frame` is the sender count then. `loop_lag_us` measures maximum timer lateness. Older logs omit these fields.
+
+All 95 full-window observations had outstanding TCP data. Maximum host timer lateness was 4 ms. These are correlated samples, not independent failures. TCP data can be outstanding during normal playback. Round 3 also had ten such samples. The longer stalls warrant investigating delivery and acknowledgment timing. These counters cannot distinguish radio loss from receiver scheduling or locate the missing acknowledgment. The prefill trials had different arrival gaps, so retain the current defaults.

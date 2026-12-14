@@ -35,7 +35,7 @@ PYTHONPATH=backend python -m passport_assistant.replay_lab --reserve \
   --pcm "$FIXTURE" --subtitle "$SUBTITLE"
 ```
 
-仅使用可信程序。启动器通过标准输入传入临时令牌。Rust 子进程只接收 UL2 封装，在新的 hello 到达时连接本机回环服务，连接和单次发送的超时均为 5 秒。两个方向串行处理，写入阻塞会延迟读取。不支持生产配置、TLS、旧版裸 APU1 或自动重连。第 6 轮结束后按 Ctrl+C 退出。重启后去掉 `--passportd` 即可对照 Python。用 `tools.replay_report --device` 分别检查每次启动的数据。结束后恢复原应用。
+仅使用可信程序。启动器通过标准输入传入临时令牌。Rust 子进程只接收 UL2 封装，在新的 hello 到达时连接本机回环服务，连接和单次发送的超时均为 5 秒。两个方向串行处理，写入阻塞会延迟读取。不支持生产配置、TLS 或旧版裸 APU1。自动重开串口需要显式启用。第 6 轮结束后按 Ctrl+C 退出。重启后去掉 `--passportd` 即可对照 Python。用 `tools.replay_report --device` 分别检查每次启动的数据。结束后恢复原应用。
 
 ## 2026-12-14 实测
 
@@ -52,3 +52,24 @@ PYTHONPATH=backend python -m passport_assistant.replay_lab --reserve \
 | 6 | 23.652 | 23.644 | 4.119 | 3.788 |
 
 第 3 轮的 4 包预缓冲分别等待 80.5 和 7.9 毫秒。第 6 轮都只等了约 1.1 毫秒。两次先后执行，不能用单轮差异推断因果。没有测量真实出声、耗电或长期稳定性。
+
+## 2026-12-14 常驻回放与断线测试
+
+在上面的 USB 实验命令中加 `--watch`，固定录音服务和 Rust 桥接就会一直运行，直到收到 Ctrl+C 或 SIGTERM。默认仍限时 5 分钟。仅用于专用回放固件，不能和日常 Wi-Fi 控制台或串口监视器共用。请选择稳定的设备路径。设备缺失、串口中断或后端关闭时，桥接从 250 毫秒开始重试打开串口，等待时间逐次翻倍，最长 8 秒。重建连接需设备重新发送 hello。未完成的帧、旧连接编号和之前的请求不会被沿用。主机不会修改串口权限，不能保证恢复断开时的同一轮对话。
+
+如需打包 Linux 用户服务，先运行上面的构建脚本，在装有项目依赖的稳定 Python 环境中执行下列命令。所有路径使用绝对路径。`LAB_RELEASE` 应为仓库外尚不存在的稳定目录。服务包包含 Rust 程序和回放所需 Python 模块，引用现有解释器、音频和字幕，不复制密钥。它不会安装、启动或启用服务。
+
+```sh
+python -m tools.stage_passportd --target "$LAB_RELEASE" \
+  --binary "$CARGO_TARGET_DIR/release/passportd" --port "$SERIAL_DEVICE" \
+  --pcm "$FIXTURE" --subtitle "$SUBTITLE"
+systemd-analyze --user verify "$LAB_RELEASE/passportd-lab.service"
+```
+
+验证时使用临时伪串口。一个常驻进程从设备缺失开始，随后替换串口节点，再关闭后端连接，共建立 3 个会话，旧消息转发次数为 0。另一次测试从独立目录启动打包程序，在收到首包音频后终止，串口设置恢复。已验证用户单元语法，未启用系统服务，也未实测物理拔插、长期运行或权限丢失后的恢复。
+
+## 离线语音和任务演示
+
+`bash rust/check.sh` 也会测试 [MOSS-Live 播放回执](https://platform.moss.cn/docs/reference/moss-live/)的一个子集。假定已协商 16 kHz 单声道 PCM16。合成音频经过伪串口、Rust、回环 WebSocket 和真实 Opus 编解码器。模拟播放器在第 30 毫秒停止时确认第一段 20 毫秒，再报告下一段已播 10 毫秒。第二轮正常播完。没有接入云端，没有实测声学播放进度或全双工。
+
+运行 `cargo run --locked --manifest-path rust/standalone/Cargo.toml --example desk` 查看四个模拟任务。输入 1 到 4 切换，y 或 n 做本地选择，r 更新版本，c 重连，q 退出。只有正在显示且等待决定的当前版本可以选择一次。重连清空旧卡片。状态机已为 C3 编译，交互演示只在电脑上运行，不操作真实 Agent。

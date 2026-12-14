@@ -9,6 +9,8 @@ def join_timings(result, boot, server):
     if not boot:
         raise ValueError('No boot ID for matching')
     keys = ('tcp_retransmits', 'max_srtt_us', 'max_credit_us', 'max_yield_us', 'stalls', 'frames')
+    optional = ('loop_lag_us', 'full_tcp_pending', 'full_tcp_clear', 'full_tcp_unknown',
+                'progress_age_ms', 'full_at_frame')
     for line in server:
         if not line.startswith('{'):
             continue
@@ -21,8 +23,11 @@ def join_timings(result, boot, server):
         if 'host' in result[rid]:
             raise ValueError('Duplicate host round')
         values = {}
-        for key in keys:
-            value = event[key]
+        labels = keys + optional if any(k in event for k in optional) else keys
+        for key in labels:
+            value = event.get(key)
+            if key not in event:
+                raise ValueError('Incomplete host measurement')
             if value is None and key in ('tcp_retransmits', 'max_srtt_us'):
                 values[key] = None
             elif type(value) is int and value >= 0:

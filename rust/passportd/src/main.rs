@@ -187,11 +187,44 @@ async fn run(session: &mut Session, path: &str, number: u16, token: &str) -> Res
     }
 }
 
+// Restart only the transport. Each attempt owns a fresh decoder and requires
+// another device hello. Never reconstruct a request from an earlier connection.
+async fn supervise(path: &str, number: u16, token: &str, watch: bool) -> Result<()> {
+    let mut stop = signal(SignalKind::terminate())?;
+    let mut interrupt = signal(SignalKind::interrupt())?;
+    let mut delay = Duration::from_millis(250);
+    loop {
+        let mut session = Session::default();
+        let start = Instant::now();
+        let outcome = tokio::select! {
+            result = run(&mut session, path, number, token) => Some(result),
+            _ = interrupt.recv() => None,
+            _ = stop.recv() => None,
+        };
+        session.close().await;
+        let Some(result) = outcome else { return Ok(()) };
+        if !watch {
+            return result;
+        }
+        if session.link != 0 && start.elapsed() >= Duration::from_secs(10) {
+            delay = Duration::from_millis(250);
+        }
+        eprintln!("passportd event=retry delay_ms={}", delay.as_millis());
+        tokio::select! {
+            _ = tokio::time::sleep(delay) => (),
+            _ = interrupt.recv() => return Ok(()),
+            _ = stop.recv() => return Ok(()),
+        }
+        delay = (delay * 2).min(Duration::from_secs(8));
+    }
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> std::process::ExitCode {
     let args: Vec<_> = env::args().collect();
     let result: Result<()> = async {
-        if args.len() != 3 {
+        let watch = args.len() == 4 && args[3] == "--watch";
+        if !watch && args.len() != 3 {
             return Err("arguments".into());
         }
         let mut token = String::new();
@@ -200,16 +233,11 @@ async fn main() -> std::process::ExitCode {
         if !(24..=256).contains(&token.len()) || !token.bytes().all(|b| b.is_ascii_graphic()) {
             return Err("token".into());
         }
-        let mut stop = signal(SignalKind::terminate())?;
-        let mut interrupt = signal(SignalKind::interrupt())?;
-        let mut session = Session::default();
-        let result = tokio::select! {
-            result = run(&mut session,&args[1], args[2].parse()?, token) => result,
-            _ = interrupt.recv() => Ok(()),
-            _ = stop.recv() => Ok(()),
-        };
-        session.close().await;
-        result
+        let number = args[2].parse()?;
+        if number == 0 {
+            return Err("port".into());
+        }
+        supervise(&args[1], number, token, watch).await
     }
     .await;
     if result.is_err() {
