@@ -5,6 +5,7 @@ from array import array
 import json
 from pathlib import Path
 import secrets
+import signal
 import socket
 import struct
 import sys
@@ -34,12 +35,55 @@ class LinkStats:
             data = self.sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_INFO, 104)
             # Linux uapi/linux/tcp.h: tcpi_rtt (smoothed) and tcpi_total_retrans.
             rtt, total = struct.unpack_from('=I28xI', data, 68)
+            unacked, = struct.unpack_from('=I', data, 24)
         except (OSError, struct.error):
             return
         if self.base is None:
             self.base = total
         self.retransmits = (total - self.base) % (1 << 32)
         self.max_rtt_us = max(self.max_rtt_us or 0, rtt)
+        return unacked
+
+
+class CreditProbe:
+    """Clock the host event loop independently of the replay sender."""
+    period = .05
+
+    def __init__(self, session, link):
+        self.loop = asyncio.get_running_loop()
+        self.session = session
+        self.link = link
+        self.lag_us = self.pending = self.clear = self.unknown = 0
+        self.oldest_ms = self.blocked_frame = 0
+        self._schedule()
+
+    def _schedule(self):
+        self.due = self.loop.time() + self.period
+        self.timer = self.loop.call_at(self.due, self._sample)
+
+    def _sample(self):
+        now = self.loop.time()
+        self.lag_us = max(self.lag_us, round((now-self.due)*1e6))
+        s = self.session
+        if s.windowed and s.sent - s.acknowledged >= 12:
+            outstanding = self.link.sample()
+            if outstanding is None:
+                self.unknown += 1
+            elif outstanding:
+                self.pending += 1
+            else:
+                self.clear += 1
+            if s.last_progress is not None:
+                age = round((now-s.last_progress)*1000)
+                if age > self.oldest_ms:
+                    self.oldest_ms, self.blocked_frame = age, s.sent
+        self._schedule()
+
+    def finish(self):
+        self.timer.cancel()
+        return dict(loop_lag_us=self.lag_us, full_tcp_pending=self.pending,
+                    full_tcp_clear=self.clear, full_tcp_unknown=self.unknown,
+                    progress_age_ms=self.oldest_ms, full_at_frame=self.blocked_frame)
 
 
 def attach_socket(session, transport):
@@ -52,6 +96,7 @@ class ReplaySession(Session):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.sent = self.acknowledged = 0
+        self.last_progress = None
         self.credit = asyncio.Event()
         self.windowed = False
         self.reported = False
@@ -102,8 +147,11 @@ class ReplaySession(Session):
         if frames:
             if (bool(window) == self.windowed and (self.windowed or rid == 4)
                     and rid == self.request_id and frames <= self.sent and frames % 4 == 0):
-                self.acknowledged = max(self.acknowledged, frames)
-                self.credit.set()
+                if frames > self.acknowledged:
+                    self.acknowledged = frames
+                    if self.last_progress is not None:
+                        self.last_progress = asyncio.get_running_loop().time()
+                    self.credit.set()
                 return []
             raise ProtocolError('Invalid progress')
         if self.state != 'idle' or rid <= self.request_id:
@@ -115,6 +163,7 @@ class ReplaySession(Session):
         self.request_id = rid
         self.generation += 1
         self.sent = self.acknowledged = 0
+        self.last_progress = None
         self.mark_stage('request_start')
         return self._submit()
 
@@ -163,6 +212,7 @@ class Replay:
         first = last = None
         largest = max_yield = max_credit = 0
         link = LinkStats(session.lab_socket)
+        probe = CreditProbe(session, link)
         try:
             with OpusCodec() as codec:
                 frames = 12 if self.short_warmup and session.request_id < 4 else FRAMES
@@ -176,7 +226,7 @@ class Replay:
                     packet = codec.encode(self.pcm[pos:pos+1920])
                     now = loop.time()
                     if first is None:
-                        first = now
+                        session.last_progress = first = now
                     if last is not None:
                         largest = max(largest, now-last)
                     last = now
@@ -195,7 +245,7 @@ class Replay:
                         await clock.wait()
         finally:
             link.sample()
-            print(json.dumps(dict(tcp_retransmits=link.retransmits, max_srtt_us=link.max_rtt_us,
+            print(json.dumps(dict(**probe.finish(), tcp_retransmits=link.retransmits, max_srtt_us=link.max_rtt_us,
                                   max_credit_us=round(max_credit*1e6), max_yield_us=round(max_yield*1e6),
                                   mode=mode, boot=session.trace_boot, rid=session.request_id, frames=session.sent,
                                   windowed=session.windowed, stalls=session.stalls,
@@ -204,9 +254,10 @@ class Replay:
         yield {'type': 'tts', 'state': 'stop'}
 
 
-async def rust_bridge(executable, port, number, token):
+async def rust_bridge(executable, port, number, token, *, watch=False):
     process = await asyncio.create_subprocess_exec(
-        str(executable.resolve(strict=True)), port, str(number), stdin=asyncio.subprocess.PIPE)
+        str(executable.resolve(strict=True)), port, str(number), *(['--watch'] if watch else []),
+        stdin=asyncio.subprocess.PIPE)
     try:
         await process.communicate(token.encode('ascii'))
         if process.returncode:
@@ -223,11 +274,25 @@ async def rust_bridge(executable, port, number, token):
                 await process.wait()
 
 
-async def usb_replay(port, source, passportd=None):
+async def usb_replay(port, source, passportd=None, *, watch=False):
     from .usb_bridge import bridge
     config = Config('127.0.0.1', 0, secrets.token_urlsafe(32))
     async with serve(config, source, session_factory=ReplaySession, on_transport=attach_socket) as server:
         number = server.sockets[0].getsockname()[1]
+        if watch:
+            if not passportd:
+                raise ValueError('Watch requires the Rust bridge')
+            loop = asyncio.get_running_loop()
+            task = asyncio.current_task()
+            loop.add_signal_handler(signal.SIGTERM, task.cancel, "SIGTERM")
+            try:
+                await rust_bridge(passportd, port, number, config.token, watch=True)
+            except asyncio.CancelledError as exc:
+                if exc.args != ('SIGTERM',):
+                    raise
+            finally:
+                loop.remove_signal_handler(signal.SIGTERM)
+            return
         async with asyncio.timeout(300):
             if passportd is not None:
                 return await rust_bridge(passportd, port, number, config.token)
@@ -247,14 +312,17 @@ async def main():
     modes.add_argument('--short-warmup', action='store_true',
                         help='Limit rounds 1–3 to 12 packets for isolated feedback trials')
     parser.add_argument('--passportd', type=Path, help='Explicit Rust lab bridge executable for --usb-port')
+    parser.add_argument('--watch', action='store_true', help='Keep the offline Rust lab open until stopped')
     args = parser.parse_args()
+    if args.watch and not args.passportd:
+        parser.error('--watch requires --passportd')
     if args.passportd and not args.usb_port:
         parser.error('--passportd requires --usb-port')
     with args.pcm.open('rb') as audio, args.subtitle.open(encoding='utf-8') as text:
         source = Replay(audio.read(320001), text.read(1025), short_warmup=args.short_warmup,
                         reserve=args.reserve)
     if args.usb_port:
-        return await usb_replay(args.usb_port, source, args.passportd)
+        return await usb_replay(args.usb_port, source, args.passportd, watch=args.watch)
     async with serve(Config.load(args.config), source, session_factory=ReplaySession,
                      on_transport=attach_socket):
         print('Offline replay ready', flush=True)

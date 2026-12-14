@@ -1,6 +1,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 //! Compile-only alternative to the ESP-IDF worker. Single executor, no ISR access.
+pub mod desk;
 use embassy_sync::{blocking_mutex::raw::NoopRawMutex, channel::Channel};
 use passport_protocol::{Decoder, Packet};
 

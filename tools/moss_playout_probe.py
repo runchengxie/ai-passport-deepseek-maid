@@ -8,7 +8,7 @@ class Playout:
             raise ValueError('Invalid media identity')
         self.ids = dict(run_id=run, turn_id=turn)
         self.pending = deque()
-        self.samples = self.played = 0
+        self.samples = self.played = self.confirmed = 0
         self.done = self.closed = False
 
     def chunk(self, context, pcm):
@@ -36,7 +36,7 @@ class Playout:
         self.played = samples
         result = []
         while self.pending and self.pending[0][0] <= samples:
-            _, token = self.pending.popleft()
+            self.confirmed, token = self.pending.popleft()
             result.append(dict(action='playback.chunk.completed', chunk_id=token, **self.ids))
         if self.done and not self.pending:
             self.closed = True
@@ -50,6 +50,15 @@ class Playout:
             raise ValueError('Invalid audio completion')
         self.done = True
         return self.progress(self.played)
+
+    def stop(self, samples):
+        """After confirmed stop, report only the unfinished head chunk's offset."""
+        receipts = self.progress(samples)
+        if not self.closed:
+            offset = samples - self.confirmed
+            receipts.append(dict(action='playback.stopped', played_audio_ms=offset/16, **self.ids))
+            self.cancel()
+        return receipts
 
     def cancel(self):
         self.closed = True
@@ -87,6 +96,13 @@ class Packetizer:
         if type(samples) is not int or samples > self.emitted:
             raise ValueError('Unsent audio')
         return self.playout.progress(samples)
+
+    def stop(self, samples):
+        if type(samples) is not int or samples > self.emitted:
+            raise ValueError('Unsent audio')
+        receipts = self.playout.stop(samples)
+        self.tail = b''
+        return receipts
 
     def cancel(self):
         self.tail = b''

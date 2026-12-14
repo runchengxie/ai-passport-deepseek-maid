@@ -138,3 +138,23 @@ def test_page_coverage_includes_idle_but_stops_at_next_reply():
     assert result['rounds'][1]['page_bytes'] == 41
     assert result['rounds'][2]['page_bytes'] == 15
     assert not result['complete']
+
+
+def test_stop_receipt_reports_only_unfinished_head_and_discards_pending():
+    p = Playout('r', 't')
+    ids = dict(run_id='r', turn_id='t')
+    for i in range(3):
+        p.chunk(dict(action='response.audio.context', data=dict(**ids, chunk_id=str(i))), bytes(640))
+    assert p.stop(480) == [dict(action='playback.chunk.completed', **ids, chunk_id='0'),
+                           dict(action='playback.stopped', played_audio_ms=10, **ids)]
+    assert p.closed and not p.pending
+    with pytest.raises(ValueError):
+        p.stop(480)
+
+
+def test_finish_then_stop_at_end_emits_completion_only():
+    p = Playout('r', 't')
+    ids = dict(run_id='r', turn_id='t')
+    p.chunk(dict(action='response.audio.context', data=dict(**ids, chunk_id='1')), bytes(640))
+    assert not p.finish(dict(action='response.audio.done', data=ids))
+    assert p.stop(320)[-1] == dict(action='playback.completed', **ids)

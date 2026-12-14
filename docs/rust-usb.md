@@ -35,7 +35,7 @@ PYTHONPATH=backend python -m passport_assistant.replay_lab --reserve \
   --pcm "$FIXTURE" --subtitle "$SUBTITLE"
 ```
 
-Use only a trusted executable. The launcher passes a temporary token through stdin. The Rust child accepts UL2 only, connects to loopback on a fresh hello, and uses a five-second I/O deadline. It serializes both directions, so a stalled write can delay reads. It does not support production config, TLS, legacy bare APU1 or automatic reconnect. Stop with Ctrl+C after round 6. Repeat without `--passportd` after reboot for Python. Compare each boot separately with `tools.replay_report --device`. Restore the original application after testing.
+Use only a trusted executable. The launcher passes a temporary token through stdin. The Rust child accepts UL2 only, connects to loopback on a fresh hello, and uses a five-second I/O deadline. It serializes both directions, so a stalled write can delay reads. It does not support production config, TLS, or legacy bare APU1. Automatic reopening is opt-in. Stop with Ctrl+C after round 6. Repeat without `--passportd` after reboot for Python. Compare each boot separately with `tools.replay_report --device`. Restore the original application after testing.
 
 ## Measurements on 2026-12-14
 
@@ -52,3 +52,24 @@ Source `2a5ffbf`, Rust 1.100.1. The C++ image occupied 2,183,536 bytes and the m
 | 6 | 23.652 | 23.644 | 4.119 | 3.788 |
 
 Four-packet prefill took 80.5 and 7.9 ms in round 3. Both waited about 1.1 ms in round 6. Sequential runs cannot establish causality. Audible onset, energy and long-term stability were not measured.
+
+## Resident replay and recovery, 2026-12-14
+
+Add `--watch` to the USB command above to keep the fixed replay service and Rust bridge alive until Ctrl+C or SIGTERM. The default limit remains five minutes. Use a dedicated replay device and a stable serial path. Never share the port with a regular Wi-Fi console or monitor. On device absence, serial failure or backend closure, the bridge reopens the port after 250 ms, doubling the delay to a maximum of eight seconds. It requires a fresh device hello. Partial frames, old link IDs and requests are discarded. Permissions are unchanged. The interrupted conversation does not resume.
+
+To stage a Linux user service, first run the build script. Use a stable Python environment with the project dependencies installed. All paths must be absolute. Choose a new stable directory outside the checkout for `LAB_RELEASE`. The bundle copies the binary and replay modules and references the interpreter, audio and subtitle files. No keys are copied. Staging does not install, start or enable a service.
+
+```sh
+python -m tools.stage_passportd --target "$LAB_RELEASE" \
+  --binary "$CARGO_TARGET_DIR/release/passportd" --port "$SERIAL_DEVICE" \
+  --pcm "$FIXTURE" --subtitle "$SUBTITLE"
+systemd-analyze --user verify "$LAB_RELEASE/passportd-lab.service"
+```
+
+In a PTY trial one process started without a device, handled node replacement and backend closure and established three sessions with zero stale uploads. A separate trial started the staged program and stopped it after the first audio packet. TTY settings were restored. The unit passed user service syntax verification. No service was enabled. Physical unplug, soak testing and permission loss remain unverified.
+
+## Offline voice and desk demos
+
+`bash rust/check.sh` also exercises a subset of [MOSS-Live playback receipts](https://platform.moss.cn/docs/reference/moss-live/) assuming negotiated mono 16 kHz PCM16. Synthetic audio travels through a PTY, Rust, loopback WebSocket and real Opus codecs. A virtual speaker stopped at 30 ms confirms one 20 ms chunk and reports 10 ms within the next. A second turn completes. No cloud, acoustic timing or full duplex was tested.
+
+Run `cargo run --locked --manifest-path rust/standalone/Cargo.toml --example desk` for four synthetic tasks. Select 1–4, simulate a local choice with y or n, revise with r, reconnect with c and quit with q. Only a visible waiting revision accepts one choice. Reconnecting clears old cards. The state machine cross-builds for C3. The interactive example is host-only and never contacts agents.
