@@ -192,3 +192,23 @@ int main(){
  assert(!a.ExpireLabPlayback(9001234));
 }
 """)
+
+
+def test_device_results_exclude_missing_short_and_cross_boot_records():
+    from tools.replay_report import device_results
+
+    def sent(rid, n=192):
+        return json.dumps(dict(boot=1, rid=rid, frames=n, private='ignored'))
+
+    def drained(rid, n=192, boot=1):
+        return 'device ' + json.dumps(dict(boot=boot, rid=rid, frames=n, target=0, packets=0,
+                                            wait_us=0, first_us=80, gap_us=60))
+
+    lines = [sent(1), drained(1, 190), sent(2), drained(2), sent(3), sent(5, 64)]
+    report = device_results(lines)
+    assert report['full_replies'] == 1 and report['cancel_round_sent'] == 64
+    assert report['rounds'][1]['frames'] == 190 and 'frames' not in report['rounds'][3]
+    assert 'private' not in str(report)
+    for extra in [sent(1), drained(1), drained(3, boot=2), drained(5), sent(True)]:
+        with pytest.raises(ValueError):
+            device_results(lines + [extra])
