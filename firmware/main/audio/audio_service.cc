@@ -327,6 +327,26 @@ void AudioService::AudioInputTask() {
                 if (!frame.owns_lock())
                     continue;  // Never feed idle/previous-turn samples into a new recording.
 #endif
+#if CONFIG_LOCAL_REPLAY_LAB
+                // Measure only the inference cost. Never gate recording or store microphone data.
+                const auto now = esp_timer_get_time();
+                if (now >= 16000000 && now < 31000000 && (bits & AS_EVENT_WAKE_WORD_RUNNING) &&
+                    !(bits & AS_EVENT_AUDIO_PROCESSOR_RUNNING) && data.size() == 160) {
+                    static int64_t until = 0;
+                    static unsigned seen = 0, skipped = 0;
+                    int64_t energy = 0;
+                    for (int32_t sample : data)
+                        energy += sample * sample;
+                    if (energy >= 160 * 250 * 250)
+                        until = now + 600000;
+                    const bool quiet = now >= until;
+                    skipped += quiet;
+                    if (++seen % 250 == 0)
+                        ESP_LOGI("PassportLab", "event=gate frames=%u skipped=%u", seen, skipped);
+                    if (quiet)
+                        continue;
+                }
+#endif
                 audio_engine_->Feed(std::move(data));
 #if CONFIG_LOCAL_STANDALONE
                 if ((xEventGroupGetBits(event_group_) &

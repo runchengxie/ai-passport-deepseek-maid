@@ -83,3 +83,58 @@ def test_playout_malformed_context_does_not_advance():
         with pytest.raises(ValueError):
             p.finish(dict(action='response.audio.done', data=data))
     assert p.samples == 0 and not p.done
+
+
+def test_cards_ignore_stale_revisions_and_never_echo_untrusted_text():
+    from tools.desk_events import cards
+    first = dict(source='codex', slot=1, revision=9, state='waiting')
+    last = dict(source='hermes', slot=3, revision=3, state='done')
+    assert cards([last, first, dict(first, revision=8, state='running')]) == (
+        'Codex 2 waiting. Hermes 2 done.')
+    for bad in ([], [first] * 257, [dict(last, command='run')]):
+        with pytest.raises(ValueError):
+            cards(bad)
+
+
+def test_moss_opus_roundtrip_excludes_padding_and_handles_exact_boundary():
+    from tools.moss_playout_probe import simulate
+    for n in (1, 959, 960, 961, 32000):
+        assert simulate(bytes(2*n)) == dict(chunks=(n+319)//320, packets=(n+959)//960,
+                                            samples=n, receipts=(n+319)//320, completed=1)
+
+
+def test_moss_cancel_drops_partial_packet_and_rejects_early_receipt():
+    from tools.moss_playout_probe import Packetizer
+    bridge = Packetizer('a', 'b', None)
+    event = dict(action='response.audio.context', data=dict(chunk_id='1', **bridge.playout.ids))
+    assert bridge.chunk(event, bytes(640)) == []
+    with pytest.raises(ValueError):
+        bridge.progress(320)
+    bridge.cancel()
+    assert not bridge.tail
+    with pytest.raises(ValueError):
+        bridge.finish(dict(action='response.audio.done', data=bridge.playout.ids))
+
+
+def test_gate_stress_exposes_quiet_speech_and_noise_failure_modes():
+    from tools.wake_gate_probe import stress
+    results = list(stress(b'\x00\x04' * 161))
+    assert results[0]['frames'] == results[0]['retained'] == 2
+    assert results[3]['retained'] == 0 and results[3]['first'] is None
+    assert results[4]['retained'] == 0
+    assert results[-1]['retained'] == 1000
+
+
+def test_page_coverage_includes_idle_but_stops_at_next_reply():
+    from tools.replay_report import summarize
+    result = summarize([
+        '1 PassportTrace rid=1 event=reply_start',
+        '2 PassportLab event=page bytes=24',
+        '3 PassportTrace rid=1 event=reply_done',
+        '4 PassportLab event=page bytes=17',
+        '5 PassportTrace rid=2 event=reply_start',
+        '6 PassportLab event=page bytes=15',
+    ])
+    assert result['rounds'][1]['page_bytes'] == 41
+    assert result['rounds'][2]['page_bytes'] == 15
+    assert not result['complete']

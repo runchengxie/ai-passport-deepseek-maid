@@ -74,7 +74,7 @@ private:
     uint8_t saved_brightness_ = 100;
 #if CONFIG_LOCAL_REPLAY_LAB
     unsigned lab_round_ = 0;
-    int64_t lab_next_ = 38000000, lab_cancel_ = 0;
+    int64_t lab_next_ = 45000000, lab_cancel_ = 0;
     bool lab_start_ = false;
     void RunReplayLab();
 #endif

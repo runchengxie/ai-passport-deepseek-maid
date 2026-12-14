@@ -94,9 +94,9 @@ int main(){
  std::string pages=lv_label_get_text(d.chat_message_label_);
  d.power_save_=true;lv_tick_inc(3100);d.UpdateStatusBar();
  assert(pages==lv_label_get_text(d.chat_message_label_));
- d.power_save_=false;
+ d.power_save_=false;d.phase_=CompanionPhase::Idle;
  for(int i=0;i<100 && d.paging_;++i){
-  lv_tick_inc(3100);d.UpdateStatusBar();
+  lv_tick_inc(2000);d.UpdateStatusBar();
   std::string part=lv_label_get_text(d.chat_message_label_);
   assert(d.ReviewFits(part,54));pages+=part;
  }
