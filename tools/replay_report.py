@@ -5,7 +5,37 @@ import json
 import re
 
 
-def summarize(lines):
+def join_timings(result, boot, server):
+    if not boot:
+        raise ValueError('No boot ID for matching')
+    keys = ('tcp_retransmits', 'max_srtt_us', 'max_credit_us', 'max_yield_us', 'stalls', 'frames')
+    for line in server:
+        if not line.startswith('{'):
+            continue
+        event = json.loads(line)
+        if not isinstance(event, dict) or event.get('boot') != boot:
+            continue
+        rid = event.get('rid')
+        if type(rid) is not int or rid not in result:
+            raise ValueError('Unmatched round')
+        if 'host' in result[rid]:
+            raise ValueError('Duplicate host round')
+        values = {}
+        for key in keys:
+            value = event[key]
+            if value is None and key in ('tcp_retransmits', 'max_srtt_us'):
+                values[key] = None
+            elif type(value) is int and value >= 0:
+                values[key] = value
+            else:
+                raise ValueError('Invalid host measurement')
+        result[rid]['host'] = values
+    if not result or any('host' not in row for row in result.values()):
+        raise ValueError('Missing host round')
+
+
+def summarize(lines, server=None):
+    boot = None
     result = {}
     current = None
     last = 0
@@ -20,6 +50,10 @@ def summarize(lines):
             raise ValueError('Multiple boots')
         last = stamp
         data = dict(re.findall(r'(\w+)=(\w+)', match[4]))
+        if 'boot' in data:
+            if boot is not None and boot != int(data['boot']):
+                raise ValueError('Multiple boots')
+            boot = int(data['boot'])
         event = data.get('event')
         if event == 'decode_full':
             raise ValueError('Decoder queue overflow')
@@ -31,9 +65,15 @@ def summarize(lines):
         if current is None:
             continue
         row = result[current]
+        if event == 'receive' and int(data['id']) == current:
+            row['receive_frames'] = int(data['frames'])
+            row['receive_gap_us'] = int(data['gap_us'])
+            row['dispatch_us'] = int(data['dispatch_us'])
         if event == 'page':
             row['pages'] += 1
             row['page_bytes'] = row.get('page_bytes', 0) + int(data['bytes'])
+            if 'cancel_done' in row:
+                row['pages_after_cancel'] = row.get('pages_after_cancel', 0) + 1
         if event in ('reply_done', 'cancel_done', 'cancel_sent') and int(data['rid']) == current:
             row[event] = stamp
         if event in ('enqueue', 'decode') and int(data['id']) == current:
@@ -44,12 +84,16 @@ def summarize(lines):
         if event == 'write_return' and int(data['playback_id']) == current:
             for key in ('frames', 'max_write_us', 'max_gap_us'):
                 row[key] = int(data[key])
+    if server is not None:
+        join_timings(result, boot, server)
     complete = set(result) == set(range(1, 7))
     for rid, row in result.items():
         if rid == 5:
             complete &= ('cancel_sent' in row and 'cancel_done' in row and
                          row['cancel_done'] >= row['cancel_sent'] and 'reply_done' not in row)
         else:
+            if server is not None:
+                complete &= row['host']['frames'] == row.get('receive_frames') == 192
             complete &= ('reply_done' in row and 'cancel_done' not in row and
                          all(row.get(key) == 192 for key in ('enqueue_frames', 'decode_frames', 'frames')))
     return dict(complete=complete, rounds=result)
@@ -58,5 +102,12 @@ def summarize(lines):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('log', type=Path)
-    with parser.parse_args().log.open(errors='replace') as stream:
-        print(json.dumps(summarize(stream), indent=2))
+    parser.add_argument('--server', type=Path)
+    args = parser.parse_args()
+    with args.log.open(errors='replace') as stream:
+        if args.server:
+            with args.server.open(errors='replace') as server:
+                report = summarize(stream, server)
+        else:
+            report = summarize(stream)
+        print(json.dumps(report, indent=2))

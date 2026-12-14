@@ -16,11 +16,19 @@ python -m passport_assistant.replay_lab --config "$SERVER_CONFIG" --pcm "$FIXTUR
 
 Supply raw mono 16 kHz signed little-endian PCM16 (60 ms to 10 seconds) and a UTF-8 text file of up to 1,024 bytes. The server attenuates the audio, fades joins and repeats it to fill 192 packets of 60 ms. It expires after 15 minutes. Stop it after testing and restore the original device and service. The regular server rejects the lab messages. The lab server rejects recordings.
 
-Local wake follows existing settings for 16 seconds. From seconds 16 to 31, the lab gates enabled wake inference on 10 ms mono frames at RMS 250 with a 600 ms hold. No pre-roll is used. Quiet speech and word beginnings may be lost. Wake is then suppressed until reboot. At about second 45 the device requests replay. The six rounds use relative sleeps, absolute deadlines, a one-packet lead, feedback, timed cancellation and retry. The last two use deadlines. Update the lab server first. New firmware declares `window=12` and reports every fourth output call in all rounds. Every mode pauses at 12 outstanding packets including transit, with a five-second timeout. Round four also adapts timing. Older firmware uses feedback only in round four. These are software observations before the hardware write. They cannot certify audible completion or I2S underruns.
+Local wake follows existing settings for 16 seconds. From seconds 16 to 31, enabled wake inference uses mean power after DC removal on 10 ms mono frames. Pass the first 100 frames. Each second, set the threshold to four times the lower power-of-two bucket boundary of the preceding 100 frames’ 20th percentile, with a minimum of 1024. Hold for 600 ms after a trigger. No pre-roll is used. Quiet speech and word beginnings may be lost. Wake is then suppressed until reboot. At about second 45 the device requests replay. The six rounds use relative sleeps, absolute deadlines, a one-packet lead, feedback, timed cancellation and retry. The last two use deadlines. Update the lab server first. New firmware declares `window=12` and reports every fourth output call in all rounds. Every mode pauses at 12 outstanding packets including transit, with a five-second timeout. Round four also adapts timing. Older firmware uses feedback only in round four. These are software observations before the hardware write. They cannot certify audible completion or I2S underruns.
 
 Run `python -m tools.replay_report "$NUMERIC_LOG"` on a single boot with PassportTrace, PassportAudio and PassportLab records. The completion check requires 192 enqueues, decodes and returned writes plus a completed turn for each uninterrupted run, and a cancellation acknowledgment on round five. Treat enqueue gaps, decoder time and gaps between write calls separately. A gap includes scheduler delays. Do not infer sound quality from these logs.
 
 Subtitles advance about every two seconds, including while idle after playback. A menu, new message or power saving interrupts or pauses paging.
+
+## Transport and gate comparison
+
+Run `python -m tools.replay_report "$NUMERIC_LOG" --server "$SERVER_LOG"` to match by boot and round. Missing or duplicate matches are rejected. Host `max_credit_us` measures the longest wait for space. `max_yield_us` includes framing and the asynchronous send call. The TCP retransmission delta and maximum sampled smoothed round-trip time use the same Linux connection and may be unavailable elsewhere. TCP retransmissions do not measure Wi-Fi retries.
+
+Device `receive_gap_us` measures gaps at the WebSocket audio callback. `dispatch_us` measures the longest subsequent wait until main-task handling. Clocks are unsynchronized and maxima may refer to different packets. Do not subtract them to infer one-way latency. The test stores no audio payloads.
+
+Run `python -m tools.compare_wake_gates "$FIXTURE"` with g++ to compile the firmware gate directly. Each case starts with two seconds of matching background before counting frames retained by each gate. Divisor zero means background only. Retention does not measure wake recognition accuracy.
 
 ## Earlier observations, 2026-12-13 (only round four capped)
 
@@ -46,7 +54,7 @@ Run `python -m tools.desk_events --cards < "$SNAPSHOTS" > "$SUBTITLE"` to turn u
 
 Run `python -m tools.moss_playout_probe "$FIXTURE"` to simulate a pure audio session explicitly configured for PCM16 at 16 kHz. It repacks 20 ms chunks into 60 ms Opus packets. After local decoding an ideal media clock advances receipts, excluding final padding. Codec delay, transport and physical playback are not modeled. Do not forward these receipts to a live server.
 
-Run `python -m tools.wake_gate_probe "$FIXTURE" --stress` to model the firmware gate without pre-roll. Reducing the welcome clip amplitude to 1/64 suppressed all 206 frames. With seed 3, uniform noise at peak 400 passed 405/1000 frames, while peak 450 passed every frame. These are digital amplitudes, not sound pressure levels. Keep the fixed threshold experimental pending labeled quiet, distant and noisy wake trials.
+Run `python -m tools.wake_gate_probe "$FIXTURE" --stress` to model the earlier fixed gate without pre-roll. Reducing the welcome clip amplitude to 1/64 suppressed all 206 frames. With seed 3, uniform noise at peak 400 passed 405/1000 frames, while peak 450 passed every frame. These are digital amplitudes, not sound pressure levels. Keep the fixed threshold experimental pending labeled quiet, distant and noisy wake trials.
 
 ## Windowed replay on 2026-12-13
 
@@ -63,3 +71,25 @@ One ESP32-C3 ran ESP-IDF 6.1.1, firmware source `f37fa83`. The first boot had a 
 Round five took about 2.1 seconds to acknowledge cancellation. The five full trials avoided overflow. Network conditions may change even within one boot. This cannot rank pacing strategies or establish continuous sound. Measure network transit, buffering and hardware playout clocks separately.
 
 The 240-byte ASCII subtitle contained four simulated jobs and explanatory text. Rounds one and six logged 12 pages totaling 240 bytes each. The final page appeared about 10.9 seconds after round six drained. Later requests or cancellation interrupted other rounds. UI calls cannot establish physical readability. Three pages advanced after the cancellation acknowledgment in round five. A subsequent host-tested fix stops automatic paging on cancellation while preserving manual review. The device results precede that fix.
+
+## Adaptive gate and timing trials, 2026-12-13
+
+On one C3 running `d452d4f`, a six-round run completed with 960 returned writes across the five full replies. Round five acknowledged cancellation after about 50 ms with no subsequent page before the next reply. No speaker recording was made.
+
+| Round | TCP retransmits | Peak sampled smoothed RTT (ms) | Max credit wait (ms) | Max callback gap (ms) | Max dispatch (ms) | Max output gap (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Relative | 2 | 475 | 577 | 640 | 1.8 | 632 |
+| Deadline | 1 | 333 | 106 | 226 | 2.4 | 78 |
+| Early packet | 2 | 206 | 365 | 434 | 7.3 | 270 |
+| Feedback | 2 | 334 | 116 | 569 | 6.1 | 397 |
+| Retry | 0 | 796 | 888 | 950 | 3.5 | 915 |
+
+The longest gap occurred without a TCP retransmission during that reply. Main-task dispatch and decode each stayed below 8 ms in these full replies. Investigate transport and feedback timing first. The counters cannot isolate radio conditions or prove that one stage caused the delay.
+
+To compare refill schedules, add `--reserve` to the server command with window-capable firmware. Rounds 1, 3 and 6 wait 30 ms after sending if fewer than nine packets are outstanding, otherwise 60 ms. Rounds 2, 4 and 5 use deadlines. The 12-packet cap remains. Outstanding counts include network transit and are not a direct measure of buffered audio. This option excludes short warm-up.
+
+The welcome clip at 1/64 amplitude retained 192/206 frames with the adaptive gate after silent calibration, versus zero with the fixed gate. With uniform noise of peak 450 the adaptive gate suppressed both background alone and the quiet clip mixed into it. Synthetic single-sample impulses spaced 500 ms apart kept all 1,000 frames open with the 600 ms hold. No microphone waveform was retained to confirm whether such impulses occurred on the device.
+
+Across four boots, the first 1,250 reported frames per boot included 0, 45, 5 and 125 skipped frames (175/5,000, or 3.5%). The two 5-second windows ending near seconds 11 and 16 averaged 68.6% CPU with ordinary wake. Windows ending near seconds 21 and 26 averaged 67.4% with adaptive gating. The short sequential samples lack controlled background sound and wake labels. Keep this gate off in ordinary use.
+
+The three subsequent boots intended for `--reserve` all failed at connection setup before any replay request reached the handler. A local unauthenticated WebSocket handshake received the expected HTTP 401. This does not establish device reachability. Faster refill passed host tests only. A device comparison remains open.

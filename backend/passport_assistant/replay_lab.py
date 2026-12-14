@@ -4,6 +4,8 @@ import asyncio
 from array import array
 import json
 from pathlib import Path
+import socket
+import struct
 import sys
 
 from .audio import OpusCodec
@@ -16,7 +18,36 @@ FRAMES = 192
 MODES = ('relative', 'deadline', 'lead60', 'feedback', 'deadline', 'deadline')
 
 
+class LinkStats:
+    """Sample only numeric Linux TCP_INFO counters on our authenticated socket."""
+
+    def __init__(self, sock):
+        self.sock = sock
+        self.base = self.retransmits = self.max_rtt_us = None
+        self.sample()
+
+    def sample(self):
+        if self.sock is None or sys.platform != 'linux' or not hasattr(socket, 'TCP_INFO'):
+            return
+        try:
+            data = self.sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_INFO, 104)
+            # Linux uapi/linux/tcp.h: tcpi_rtt (smoothed) and tcpi_total_retrans.
+            rtt, total = struct.unpack_from('=I28xI', data, 68)
+        except (OSError, struct.error):
+            return
+        if self.base is None:
+            self.base = total
+        self.retransmits = (total - self.base) % (1 << 32)
+        self.max_rtt_us = max(self.max_rtt_us or 0, rtt)
+
+
+def attach_socket(session, transport):
+    session.lab_socket = transport.get_extra_info('socket')
+
+
 class ReplaySession(Session):
+    lab_socket = None
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.sent = self.acknowledged = 0
@@ -94,7 +125,10 @@ def feedback_interval(sent, acknowledged):
 
 
 class Replay:
-    def __init__(self, pcm, text, *, short_warmup=False):
+    def __init__(self, pcm, text, *, short_warmup=False, reserve=False):
+        if reserve and short_warmup:
+            raise ValueError('Reserve trials require full rounds')
+        self.reserve = reserve
         self.short_warmup = short_warmup
         self.pcm = prepare(pcm)
         if not text.strip() or len(text.encode()) > 1024:
@@ -103,18 +137,25 @@ class Replay:
 
     async def respond(self, session):
         mode = MODES[session.request_id-1]
+        if self.reserve and session.windowed:
+            mode = 'reserve' if session.request_id in (1, 3, 6) else 'deadline'
         clock = PlaybackClock('lead60' if mode == 'feedback' else mode)
         yield {'type': 'tts', 'state': 'start'}
         yield {'type': 'tts', 'state': 'sentence_start', 'text': self.text}
         loop = asyncio.get_running_loop()
         first = last = None
-        largest = 0
+        largest = max_yield = max_credit = 0
+        link = LinkStats(session.lab_socket)
         try:
             with OpusCodec() as codec:
                 frames = 12 if self.short_warmup and session.request_id < 4 else FRAMES
                 for pos in range(0, frames * 1920, 1920):
                     if session.windowed or mode == 'feedback':
-                        await session.wait_for_space()
+                        start = loop.time()
+                        try:
+                            await session.wait_for_space()
+                        finally:
+                            max_credit = max(max_credit, loop.time() - start)
                     packet = codec.encode(self.pcm[pos:pos+1920])
                     now = loop.time()
                     if first is None:
@@ -124,11 +165,22 @@ class Replay:
                     last = now
                     session.sent += 1
                     yield clock.packet(packet)
+                    # The consumer adds framing and awaits ws.send before resuming here.
+                    max_yield = max(max_yield, loop.time() - now)
+                    link.sample()
                     if mode == 'feedback' and session.sent > 1:
                         clock.next_at += feedback_interval(session.sent, session.acknowledged)-.060
-                    await clock.wait()
+                    if mode == 'reserve':
+                        # Refill at most twice real time. Outstanding includes packets in flight.
+                        outstanding = session.sent - session.acknowledged
+                        await asyncio.sleep(.030 if outstanding < 9 else .060)
+                    else:
+                        await clock.wait()
         finally:
-            print(json.dumps(dict(mode=mode, rid=session.request_id, frames=session.sent,
+            link.sample()
+            print(json.dumps(dict(tcp_retransmits=link.retransmits, max_srtt_us=link.max_rtt_us,
+                                  max_credit_us=round(max_credit*1e6), max_yield_us=round(max_yield*1e6),
+                                  mode=mode, boot=session.trace_boot, rid=session.request_id, frames=session.sent,
                                   windowed=session.windowed, stalls=session.stalls,
                                   output_calls=session.acknowledged, max_gap_ms=round(largest*1000, 2),
                                   elapsed_ms=round(((last or 0)-(first or 0))*1000, 2))), flush=True)
@@ -139,12 +191,17 @@ async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ('config', 'pcm', 'subtitle'):
         parser.add_argument('--'+arg, required=True, type=Path)
-    parser.add_argument('--short-warmup', action='store_true',
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--reserve', action='store_true',
+                       help='Alternate bounded faster refill with deadline control rounds')
+    modes.add_argument('--short-warmup', action='store_true',
                         help='Limit rounds 1–3 to 12 packets for isolated feedback trials')
     args = parser.parse_args()
     with args.pcm.open('rb') as audio, args.subtitle.open(encoding='utf-8') as text:
-        source = Replay(audio.read(320001), text.read(1025), short_warmup=args.short_warmup)
-    async with serve(Config.load(args.config), source, session_factory=ReplaySession):
+        source = Replay(audio.read(320001), text.read(1025), short_warmup=args.short_warmup,
+                        reserve=args.reserve)
+    async with serve(Config.load(args.config), source, session_factory=ReplaySession,
+                     on_transport=attach_socket):
         print('Offline replay ready', flush=True)
         await asyncio.sleep(900)
 
