@@ -2,7 +2,7 @@
 
 [简体中文](deep-runtime-lab.zh-CN.md)
 
-Task-owned input PCM reuse is already merged. A [default-off bounded renderer](bounded-whale-renderer.md) now connects the real scene to a checked Flash draw unit: exact host scenes and both C3 configurations compile successfully. Default rendering retains the full source buffer; target heap, timing and audio acceptance remain open. Earlier multi-hour logs are mostly-idle observations, not a complete interactive stress or power test.
+Task-owned input PCM reuse is already merged. A [default-off bounded renderer](bounded-whale-renderer.md) now connects the real scene to a checked Flash draw unit: exact host scenes and both C3 configurations compile successfully. Default rendering retains the full source buffer; target measurements now show about 30 KiB more free heap but excessive awake CPU, so it remains off; audio acceptance remains open. Earlier multi-hour logs are mostly-idle observations, not a complete interactive stress or power test.
 
 ## Audio: reduce allocation churn without transferring ownership
 
@@ -143,3 +143,7 @@ tasks use the view. The normal firmware still retains its full source buffer.
 See [bounded renderer acceptance](bounded-whale-renderer.md) for source lifetime,
 unsupported paths, repeated Flash validation costs, diagnostics and remaining C3
 acceptance. Host allocation evidence is not a target RAM/timing claim.
+
+## Later result entry points
+
+The sections above retain historical experiment scope. See current [bounded-renderer device results](bounded-whale-renderer.md), the ordinary renderer's [sleep/lifecycle fix and controlled CPU comparison](display-sleep.md), and [current-source runtime observation](runtime-stability.md). An unfinished observation is not a stability pass.

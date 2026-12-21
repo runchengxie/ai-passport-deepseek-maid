@@ -123,7 +123,8 @@ public:
                 begin + 4,
                 colors,
                 begin + 4 + colors,
-                bytes - 4 - colors};
+                bytes - 4 - colors,
+                true};
         return true;
     }
 #endif

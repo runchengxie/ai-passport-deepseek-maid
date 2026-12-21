@@ -12,6 +12,9 @@
 #include "display.h"
 #include "endpoint.h"
 #include "heap_checks.h"
+#if CONFIG_LOCAL_REPLAY_LAB
+#include "lab_link.h"
+#endif
 #include "power_policy.h"
 #include "request_error.h"
 #include "settings.h"
@@ -82,6 +85,20 @@ void Application::Initialize() {
         }
     };
     callbacks.on_playback_progress = [this](uint32_t id, uint32_t) {
+#if CONFIG_LOCAL_REPLAY_LAB
+        // Only the output task touches these counters. Network work runs on main.
+        static uint32_t previous = 0, frames = 0;
+        if (previous != id) {
+            frames = 0;
+            previous = id;
+        }
+        if (++frames % 4 == 0) {
+            Schedule([this, id, count = frames]() {
+                if (id == request_id_ && protocol_ && turn_.CanPlay())
+                    protocol_->SendLabProgress(count);
+            });
+        }
+#endif
         if (first_write_id_.exchange(id) == id)
             return;
         const auto timestamp = esp_timer_get_time();
@@ -207,6 +224,10 @@ void Application::HandleToggle() {
 }
 
 void Application::StartCapture() {
+#if CONFIG_LOCAL_REPLAY_LAB
+    if (!lab_start_)
+        return;
+#endif
     NotifyInteraction();
     if (!turn_.CanStart() || connecting_worker_.load() || menu_active_ ||
         !audio_service_.IsPlaybackIdle())
@@ -315,6 +336,16 @@ void Application::StartAudio() {
         protocol_->SupportsEndpointing() && Settings("terminal").GetBool("auto_stop", false);
     Trace("record_start");
     LocalHeapChecks::Check(LocalHeapChecks::Stage::AudioBeforeSend);
+#if CONFIG_LOCAL_REPLAY_LAB
+    if (!turn_.Submit() || !turn_.Commit() || !protocol_->SendLabProgress(0)) {
+        Fail(Lang::Strings::SERVER_ERROR);
+        return;
+    }
+    SetDeviceState(kDeviceStateIdle);
+    turn_started_ = esp_timer_get_time();
+    Trace("lab_pending");
+    return;
+#else
     protocol_->SendStartListening(kListeningModeManualStop);
     LocalHeapChecks::Check(LocalHeapChecks::Stage::AudioAfterSend);
     LocalHeapChecks::Check(LocalHeapChecks::Stage::AudioBeforeEnable);
@@ -331,6 +362,7 @@ void Application::StartAudio() {
     LocalHeapChecks::Check(LocalHeapChecks::Stage::AudioBeforeEmotion);
     display->SetEmotion("neutral");
     LocalHeapChecks::Check(LocalHeapChecks::Stage::AudioAfterEmotion);
+#endif
 }
 
 void Application::SubmitCapture() {
@@ -419,6 +451,9 @@ void Application::HandleCancelAcknowledged() {
     if (!turn_.CancelAcknowledged())
         return;
     Trace("cancel_done");
+#if CONFIG_LOCAL_REPLAY_LAB
+    lab_next_ = esp_timer_get_time() + 4000000;
+#endif
     Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
     Board::GetInstance().GetDisplay()->SetStatus(Lang::Strings::STANDBY);
 }
@@ -444,6 +479,10 @@ void Application::HandleAutomaticStop() {
 }
 
 void Application::CancelTurn() {
+#if CONFIG_LOCAL_REPLAY_LAB
+    if (protocol_)
+        protocol_->lab_cancelled = true;
+#endif
     ++connection_;  // Reject queued callbacks before closing any transport.
     turn_.Cancel();
     armed_wake_token_ = 0;
@@ -471,7 +510,8 @@ void Application::ConfigureProtocol(uint64_t connection) {
         Schedule([this, connection]() {
             if (connection == connection_) {
                 TraceFault("transport_error");
-                Fail(LocalText(LocalKey::NetworkFailed, Settings("terminal").GetBool("zh", false)));
+                Fail(LocalText(TransportErrorKey(network_latest_.load()),
+                               Settings("terminal").GetBool("zh", false)));
             }
         });
     });
@@ -479,20 +519,48 @@ void Application::ConfigureProtocol(uint64_t connection) {
         Schedule([this, connection]() {
             if (connection == connection_) {
                 TraceFault("transport_closed");
-                Fail(LocalText(LocalKey::NetworkFailed, Settings("terminal").GetBool("zh", false)));
+                Fail(LocalText(TransportErrorKey(network_latest_.load()),
+                               Settings("terminal").GetBool("zh", false)));
             }
         });
     });
     protocol_->OnIncomingAudio([this, connection](std::unique_ptr<AudioStreamPacket> packet) {
+#if CONFIG_LOCAL_REPLAY_LAB
+        packet->lab_received_us = esp_timer_get_time();
+#endif
         auto owned = std::make_shared<std::unique_ptr<AudioStreamPacket>>(std::move(packet));
         const size_t bytes = (*owned)->payload.size() + 128;
         ScheduleSized(bytes, [this, connection, owned]() {
             if (!MatchesReply(connection, (*owned)->request_id) || !turn_.CanPlay())
                 return;
+#if CONFIG_LOCAL_REPLAY_LAB
+            if (ExpireLabPlayback(esp_timer_get_time()))
+                return;
+            lab_last_media_ = esp_timer_get_time();
+#endif
             if (first_audio_) {
                 first_audio_ = false;
                 Trace("audio_received");
             }
+#if CONFIG_LOCAL_REPLAY_LAB
+            // Only the main task updates this per-reply sample. Both clocks are local.
+            static uint32_t previous_id = 0, frames = 0;
+            static int64_t previous_rx = 0, gap = 0, dispatch = 0;
+            const auto rx = (*owned)->lab_received_us;
+            if (previous_id != request_id_) {
+                previous_id = request_id_;
+                previous_rx = rx;
+                gap = dispatch = frames = 0;
+            }
+            gap = std::max(gap, rx - previous_rx);
+            dispatch = std::max(dispatch, esp_timer_get_time() - rx);
+            previous_rx = rx;
+            if (++frames % 64 == 0)
+                ESP_LOGI("PassportLab",
+                         "event=receive id=%lu frames=%lu gap_us=%lld dispatch_us=%lld",
+                         (unsigned long)request_id_, (unsigned long)frames, (long long)gap,
+                         (long long)dispatch);
+#endif
             (*owned)->playback_id = request_id_;
             if (!audio_service_.PushPacketToDecodeQueue(std::move(*owned))) {
                 TraceFault("decode_rejected");
@@ -604,6 +672,11 @@ void Application::HandleReplyStart() {
     if (!turn_.BeginReply())
         return;
     Trace("reply_start");
+#if CONFIG_LOCAL_REPLAY_LAB
+    lab_reply_us_ = lab_last_media_ = esp_timer_get_time();
+    if (lab_round_ == 5)
+        lab_cancel_ = esp_timer_get_time() + 3000000;
+#endif
     audio_service_.ResetDecoder();
     SetDeviceState(kDeviceStateSpeaking);
     Board::GetInstance().GetDisplay()->SetStatus(Lang::Strings::SPEAKING);
@@ -617,6 +690,13 @@ void Application::HandleReplyEnd() {
 void Application::PlaybackDrained() {
     if (audio_service_.IsPlaybackIdle() && turn_.Drained()) {
         Trace("reply_done");
+#if CONFIG_LOCAL_REPLAY_LAB
+        const auto result = audio_service_.ReadLabResult(request_id_);
+        if (protocol_ && result.frames && result.first_us >= lab_reply_us_)
+            protocol_->SendLabResult(result.frames, result.first_us - lab_reply_us_, result.gap_us,
+                                     result.wait_us, result.target, result.packets);
+        lab_next_ = esp_timer_get_time() + 4000000;
+#endif
         NotifyInteraction();
         SetDeviceState(kDeviceStateIdle);
         Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
@@ -648,7 +728,41 @@ void Application::StateChanged() {
     Board::GetInstance().GetLed()->OnStateChanged();
 }
 
+#if CONFIG_LOCAL_REPLAY_LAB
+bool Application::ExpireLabPlayback(int64_t now) {
+    if (!turn_.CanPlay() || !LabLink::Expired(lab_last_media_, now))
+        return false;
+    TraceFault("media_timeout");
+    Fail(Lang::Strings::SERVER_TIMEOUT);
+    return true;
+}
+
+void Application::RunReplayLab() {
+    const auto now = esp_timer_get_time();
+    if (ExpireLabPlayback(now))
+        return;
+    if (lab_cancel_ && now >= lab_cancel_ && turn_.CanPlay()) {
+        lab_cancel_ = 0;
+        CancelCurrentTurn();
+        return;
+    }
+    if (!lab_next_ || lab_round_ >= 6 || now < lab_next_ || !network_ready_ || menu_active_ ||
+        !turn_.CanStart() || !audio_service_.IsPlaybackIdle() || connecting_worker_.load() ||
+        !error_.empty() || GetDeviceState() != kDeviceStateIdle)
+        return;
+    lab_next_ = 0;
+    lab_cancel_ = 0;
+    ++lab_round_;
+    lab_start_ = true;
+    StartCapture();
+    lab_start_ = false;
+}
+#endif
+
 void Application::Tick() {
+#if CONFIG_LOCAL_REPLAY_LAB
+    RunReplayLab();
+#endif
     UpdatePower();
     Board::GetInstance().GetDisplay()->UpdateStatusBar();
     if (turn_.phase() == TurnPhase::Cancelling && esp_timer_get_time() - turn_started_ >= 3000000)
@@ -691,7 +805,11 @@ void Application::HandleWake(uint64_t token) {
 }
 
 void Application::UpdateWake() {
-    const bool enabled = CanUseLocalWake();
+    const bool enabled = CanUseLocalWake()
+#if CONFIG_LOCAL_REPLAY_LAB
+                         && esp_timer_get_time() < 31000000
+#endif
+        ;
     if (!enabled) {
         armed_wake_token_ = 0;
         if (audio_service_.IsWakeWordRunning())

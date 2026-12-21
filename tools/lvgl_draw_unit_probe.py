@@ -87,13 +87,24 @@ extern std::vector<uint8_t> flash;
 inline const esp_partition_t* esp_partition_find_first(int,int,const char*){static esp_partition_t p{0x4a0000};return &p;}
 inline int esp_partition_read(const esp_partition_t*,size_t at,void* out,size_t n){if(at>flash.size()||n>flash.size()-at)return -1;memcpy(out,flash.data()+at,n);return ESP_OK;}
 """)
+    local_display = (repo/'firmware/main/local_terminal/local_display.h').read_text()
+    start = local_display.index('    void InitializeCompanion()')
+    brace = local_display.index('{', start)
+    depth, end = 1, brace + 1
+    while depth:
+        depth += (local_display[end] == '{') - (local_display[end] == '}')
+        end += 1
+    initializer = local_display[start:end].replace('void InitializeCompanion()',
+        'void LocalDisplayInitProbe::InitializeCompanion()', 1)
+    (args.output_dir/'local_display_init.inc').write_text(initializer)
+    report['local_display_initializer_sha256'] = hashlib.sha256(initializer.encode()).hexdigest()
     scene=Path(__file__).with_name('lvgl_companion_scene_probe.cc')
     scenes={}
     for enabled in (0,1):
         scene_binary=args.output_dir / f'scene-{enabled}'
         scene_pixels=args.output_dir / f'scene-{enabled}.rgb565'
         subprocess.run(['g++',*flags,'-I',str(stubs),f'-DCONFIG_AI_PASSPORT_BOUNDED_RENDER_EXPERIMENT={enabled}',
-                        str(scene),*([str(obj)] if enabled else []),str(library),'-lm','-o',str(scene_binary)],check=True)
+                        '-I',str(args.output_dir),str(scene),*([str(obj)] if enabled else []),str(library),'-lm','-o',str(scene_binary)],check=True)
         result=subprocess.run([str(scene_binary),str(args.pack),str(scene_pixels)],check=True,capture_output=True,text=True)
         scenes[str(enabled)]=json.loads(result.stdout)
     if (args.output_dir/'scene-0.rgb565').read_bytes()!=(args.output_dir/'scene-1.rgb565').read_bytes():

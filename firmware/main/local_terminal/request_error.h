@@ -14,5 +14,20 @@ inline LocalKey RequestErrorKey(std::string_view code) {
         return LocalKey::CaptureTimeout;
     if (code == "recording_too_long")
         return LocalKey::RecordLimit;
+    if (code == "provider_timeout")
+        return LocalKey::ProviderTimeout;
+    if (code == "provider_unavailable")
+        return LocalKey::ProviderUnavailable;
+    if (code == "provider_rejected")
+        return LocalKey::ProviderRejected;
     return LocalKey::RequestFailed;
+}
+
+inline LocalKey TransportErrorKey(bool network_connected) {
+#if CONFIG_LOCAL_USB_TRANSPORT
+    (void)network_connected;
+    return LocalKey::BackendLost;
+#else
+    return network_connected ? LocalKey::BackendLost : LocalKey::WifiLost;
+#endif
 }

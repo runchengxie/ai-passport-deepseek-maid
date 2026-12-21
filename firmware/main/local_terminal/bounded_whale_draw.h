@@ -16,9 +16,12 @@ struct FrameView {
     const void* context = nullptr;
     bool (*read)(const void*, size_t, void*, size_t) = nullptr;
     size_t storage_size = 0, color_offset = 0, color_bytes = 0, alpha_offset = 0, alpha_bytes = 0;
+    // Opt in only if bytes cannot change until the next accepted frame update.
+    // Untagged callbacks retain complete validation for every draw task.
+    bool immutable_backing = false;
 };
 struct Counters {
-    size_t tasks = 0, blank = 0, rejected_updates = 0;
+    size_t tasks = 0, blank = 0, rejected_updates = 0, validation_attempts = 0;
     uint64_t draw_total_us = 0, draw_max_us = 0, source_bytes = 0, source_reads = 0;
 };
 bool Initialize(const void* owner = nullptr);

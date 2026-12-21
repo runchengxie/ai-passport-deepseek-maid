@@ -143,3 +143,28 @@ def test_doctor_and_actual_runtime_cli_reject_wrong_config_types(tmp_path, monke
     with pytest.raises(ValueError) as error:
         asyncio.run(runtime.main())
     assert 'TOP_SECRET' not in str(error.value)
+
+
+def test_fixed_json_export_redacts_inputs_and_refuses_overwrite(tmp_path, capsys):
+    import json
+    config, audio = inputs(tmp_path)
+    report = tmp_path / 'report.json'
+    args = ['--config',str(config),'--audio',str(audio),'--report',str(report)]
+    assert doctor.main(args) == 0
+    result = json.loads(report.read_text())
+    assert result['checks'] == dict.fromkeys(('paths','configuration','audio','runtime'),'pass')
+    assert result['provider_calls'] is False and result['device_probed'] is False
+    assert str(tmp_path) not in report.read_text() and 's' * 32 not in report.read_text()
+    original = report.read_bytes()
+    assert doctor.main(args) == 1
+    assert report.read_bytes() == original
+    assert report.stat().st_mode & 0o777 == 0o600
+
+
+def test_json_export_includes_failures_and_unrun_checks(tmp_path, monkeypatch):
+    import json
+    monkeypatch.delenv('CONFIG_ROOT',raising=False)
+    report = tmp_path / 'failed.json'
+    assert doctor.main(['--report',str(report)]) == 1
+    d = json.loads(report.read_text())
+    assert d['checks']['paths']=='fail' and d['checks']['configuration']=='not_run'

@@ -45,6 +45,15 @@ enum class LocalKey {
     CaptureTimeout,
     Error,
     UsbMode,
+    ProviderTimeout,
+    ProviderUnavailable,
+    ProviderRejected,
+    WifiLost,
+    BackendLost,
+    ReviewReply,
+    ReviewHint,
+    NoReply,
+    ReplyTruncated,
     Count
 };
 inline const char* LocalText(LocalKey key, bool zh) {
@@ -92,7 +101,16 @@ inline const char* LocalText(LocalKey key, bool zh) {
         "Recording could not be decoded. Record again with OK; if repeated, check the backend.",
         "Recording timed out. Press OK and submit a shorter recording.",
         "Error",
-        "USB mode"};
+        "USB mode",
+        "Model service timed out. Press OK to retry.",
+        "Model service unavailable or busy. Try again shortly.",
+        "Model service rejected request. Check API settings/quota on computer.",
+        "Wi-Fi disconnected. Check the router and retry.",
+        "Backend disconnected. Check the computer service and retry.",
+        "Review reply",
+        "UP/DOWN / OK back",
+        "No reply yet",
+        "Reply truncated"};
     static constexpr const char* cn[] = {
         "就绪",
         "正在连接后端",
@@ -137,7 +155,16 @@ inline const char* LocalText(LocalKey key, bool zh) {
         "录音无法解码，请按 OK 重新录音；若反复出现，请检查电脑后端。",
         "录音已超时，请按 OK 重新录制，并缩短录音后提交。",
         "出错了",
-        "USB 有线"};
+        "USB 有线",
+        "模型服务响应超时，请按 OK 重试。",
+        "模型服务暂不可用或繁忙，请稍后重试。",
+        "模型服务拒绝请求，请在电脑检查 API 配置和额度。",
+        "Wi-Fi 已断开，请检查路由器后重试。",
+        "后端已断开，请检查电脑服务后重试。",
+        "回复回看",
+        "上下翻页 / OK 返回",
+        "暂无回复",
+        "内容已截短"};
     auto i = static_cast<size_t>(key);
     if (i >= static_cast<size_t>(LocalKey::Count))
         return "";

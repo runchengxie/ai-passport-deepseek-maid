@@ -111,6 +111,7 @@ function render() {
       return row;
     }),
   );
+  updateCharacterMotion();
   const turn = state.turn;
   if (state.phase === "listening" && state.automatic)
     timer = setTimeout(() => {
@@ -174,4 +175,24 @@ get("badge-demo").addEventListener("keydown", (e) => {
   }
 });
 applyTheme();
+
+const whale = get<HTMLImageElement>("whale");
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let characterVisible = false;
+function updateCharacterMotion() {
+  const animate = characterVisible && !document.hidden && !reducedMotion.matches
+    && state.phase !== "settings";
+  const source = animate ? whale.dataset.animation! : whale.dataset.poster!;
+  if (whale.getAttribute("src") !== source) whale.src = source;
+}
+new IntersectionObserver(([entry]) => {
+  characterVisible = entry.isIntersecting;
+  updateCharacterMotion();
+}).observe(whale);
+reducedMotion.addEventListener("change", updateCharacterMotion);
+document.addEventListener("visibilitychange", updateCharacterMotion);
+whale.addEventListener("error", () => {
+  if (whale.getAttribute("src") !== whale.dataset.poster)
+    whale.src = whale.dataset.poster!;
+});
 render();

@@ -35,7 +35,7 @@ class CompanionScene {
             const auto s = bounded_whale::Statistics();
             ESP_LOGI("BoundedWhale",
                      "tasks=%llu blank=%llu rejected=%llu workspace=%u total_us=%llu max_us=%llu "
-                     "source_bytes=%llu source_reads=%llu",
+                     "source_bytes=%llu source_reads=%llu validations=%llu",
                      static_cast<unsigned long long>(s.tasks),
                      static_cast<unsigned long long>(s.blank),
                      static_cast<unsigned long long>(s.rejected_updates),
@@ -43,7 +43,8 @@ class CompanionScene {
                      static_cast<unsigned long long>(s.draw_total_us),
                      static_cast<unsigned long long>(s.draw_max_us),
                      static_cast<unsigned long long>(s.source_bytes),
-                     static_cast<unsigned long long>(s.source_reads));
+                     static_cast<unsigned long long>(s.source_reads),
+                     static_cast<unsigned long long>(s.validation_attempts));
         }
 #endif
         auto phase = state_.Phase();
@@ -87,7 +88,8 @@ class CompanionScene {
     }
 
 public:
-    CompanionScene(lv_obj_t* parent, lv_obj_t* status) : status_(status) {
+    CompanionScene(lv_obj_t* parent, lv_obj_t* status, bool initially_visible = true)
+        : status_(status) {
         root_ = lv_obj_create(parent);
         lv_obj_remove_style_all(root_);
         lv_obj_set_size(root_, 240, CompanionLayout::kSceneHeight);
@@ -132,6 +134,11 @@ public:
         timer_ = lv_timer_create(
             [](lv_timer_t* t) { static_cast<CompanionScene*>(lv_timer_get_user_data(t))->Tick(); },
             200, this);
+#if CONFIG_LOCAL_PAGED_SPEECH_EXPERIMENT
+        lv_timer_set_period(timer_, 400);
+#endif
+        if (!initially_visible)
+            Visible(false);
         Tick();
     }
     ~CompanionScene() {
@@ -154,6 +161,9 @@ public:
         last_seconds_ = ~0U;
         if (state_.Phase() != phase)
             frame_ = 0;
+#if CONFIG_LOCAL_PAGED_SPEECH_EXPERIMENT
+        lv_timer_set_period(timer_, phase == CompanionPhase::Idle ? 400 : 200);
+#endif
         state_.Set(phase, lv_tick_get());
         Tick();
     }

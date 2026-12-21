@@ -25,6 +25,33 @@ config AI_PASSPORT_BOUNDED_RENDER_EXPERIMENT
         Experimental: validate stack, rendering time and audio concurrency before
         considering normal use. Ordinary images retain the stock renderer.
 
+config LOCAL_IDLE_SUBTITLE_CLIP_EXPERIMENT
+    bool "Stop automatic subtitle scrolling while idle (experiment)"
+    depends on LOCAL_STANDALONE && IDF_TARGET_ESP32C3
+    default n
+    help
+        Keep reply text but stop circular scrolling after returning to idle.
+        Speaking retains scrolling. Read long completed replies through the
+        existing paginated review menu. Compare display CPU and voice behavior
+        on the device before considering normal use. No animation FPS change.
+
+config LOCAL_REPLAY_LAB
+    bool "Bench only: six automatic fixed audio requests after startup"
+    depends on LOCAL_STANDALONE && LOCAL_PERFORMANCE_MONITOR
+    default n
+    help
+        Requires the dedicated offline replay server. No microphone upload.
+        Temporarily suppresses wake detection and exercises cancellation.
+        Do not deploy this firmware as the regular assistant.
+
+config LOCAL_PAGED_SPEECH_EXPERIMENT
+    bool "Paged speech and adaptive animation (experiment)"
+    depends on LOCAL_STANDALONE && !LOCAL_IDLE_SUBTITLE_CLIP_EXPERIMENT
+    default n
+    help
+        Page assistant subtitles during speech and reduce idle animation
+        frequency. Keep review available for replies that outlast playback.
+
 config LOCAL_USB_TRANSPORT
     bool "USB Serial/JTAG local transport (experimental)"
     depends on LOCAL_STANDALONE && ESP_CONSOLE_NONE
@@ -35,11 +62,13 @@ config LOCAL_USB_TRANSPORT
         log/audio mixing. No automatic fallback or turn replay.
 
 config LOCAL_HEAP_CHECKS
-    bool "Recording heap integrity boundary checks (diagnostic)"
+    bool "Local heap integrity boundary checks (diagnostic)"
     depends on LOCAL_STANDALONE && IDF_TARGET_ESP32C3 && !LOCAL_USB_TRANSPORT
     default n
     help
         Check all heaps at fixed recording and WakeNet lifecycle boundaries.
+        With LOCAL_PERFORMANCE_MONITOR enabled, also check every five seconds
+        on its low-priority task, including idle periods.
         Print fixed stage IDs, then abort immediately on failed integrity.
         Adds synchronous checks and ROM console output; use only for controlled
         standalone Wi-Fi diagnostics, never a framed USB transport session.

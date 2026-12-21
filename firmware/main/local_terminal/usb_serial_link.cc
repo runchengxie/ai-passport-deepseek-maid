@@ -47,7 +47,12 @@ bool UsbSerialLink::Connect() {
         driver_owned = false;
         return false;
     }
+    // Only the replay bench budgets additional RX space for bursts during display work.
+#if CONFIG_LOCAL_REPLAY_LAB
+    usb_serial_jtag_driver_config_t config{512, 2048};
+#else
     usb_serial_jtag_driver_config_t config{512, 512};
+#endif
     if (usb_serial_jtag_driver_install(&config) != ESP_OK) {
         driver_owned = false;
         return false;

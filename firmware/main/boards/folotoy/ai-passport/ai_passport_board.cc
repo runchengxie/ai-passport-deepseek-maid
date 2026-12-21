@@ -96,6 +96,10 @@ private:
         }
 #ifdef CONFIG_LOCAL_VOICE_TERMINAL
         if (display_->MenuActive()) {
+            if (display_->ReviewActive()) {
+                display_->EndReview();
+                return;
+            }
             if (display_->Selection() == 0)
                 display_->ToggleLocale();
             else if (display_->Selection() == 1)
@@ -124,7 +128,9 @@ private:
                 EnterWifiConfigMode();
             }
 #endif
-            else {
+            else if (display_->Selection() == LocalDisplay::kReviewSelection) {
+                display_->OpenReview();
+            } else {
                 display_->CloseMenu();
                 app.SetLocalMenuActive(false);
             }

@@ -86,3 +86,18 @@ def test_live_voice_flag_requires_explicit_paid_live_mode():
         '--audio','missing.pcm','--gpt-live-voice-selection','selection.toml'],
         capture_output=True,text=True,env={**os.environ,'PYTHONPATH':'backend'})
     assert p.returncode==2 and '--gpt-live-voice-selection requires --openai-live' in p.stderr
+
+
+async def test_text_answer_can_expand_without_increasing_provider_budgets():
+    from passport_assistant.realtime import RealtimeClient, RealtimeConfig
+    from test_realtime import transport
+    e = text_events(events()); e[1] = {'type':'conversation.item.done'}
+    ws, _, connect = transport(e)
+    client = RealtimeClient(RealtimeConfig('secret'), connect=connect)
+    await client.answer_text('请分步骤详细解释一下')
+    session = ws.sent[0]['session']
+    assert session['max_output_tokens'] == 512
+    assert session['output_modalities'] == ['text']
+    assert '默认' in session['instructions'] and '40' in session['instructions']
+    assert '80' in session['instructions'] and '明确' in session['instructions']
+    assert '只说一句简短的话' not in session['instructions']

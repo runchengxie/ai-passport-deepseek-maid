@@ -51,3 +51,24 @@ def test_bounded_input_keeps_tail_after_oversized_line(tmp_path):
     report = mod.analyze(mod.bounded_lines(path))
     assert report['marker_count'] == 1
     assert report['last_entered_stage'] == '211:audio_after_emotion'
+
+
+def test_idle_monitor_stage_and_fatal_headers_are_reported_without_raw_details():
+    report = tool('analyze_heap_checks').analyze([
+        'PassportHeap stage=400 label=monitor_periodic\n',
+        "Guru Meditation Error: Core  0 panic'ed (Store access fault). Exception was unhandled.\n",
+        'CORRUPT HEAP: private pointer dump\n',
+        'ESP-ROM:esp32c3-api1-20210207\n',
+        'speech about Guru Meditation Error: must not count\n',
+        'private ESP-ROM: dump\n',
+    ])
+    assert report['stage_entries']['400:monitor_periodic'] == 1
+    assert report['fault_headers'] == {'panic': 1, 'corrupt_heap': 1, 'rom_boot': 1}
+    assert report['stability_accepted'] is False
+    assert 'private' not in json.dumps(report)
+
+
+def test_clean_or_incomplete_log_cannot_establish_stability():
+    report = tool('analyze_heap_checks').analyze([])
+    assert report['fault_headers'] == {'panic': 0, 'corrupt_heap': 0, 'rom_boot': 0}
+    assert report['stability_accepted'] is False

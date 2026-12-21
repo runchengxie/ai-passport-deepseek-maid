@@ -108,6 +108,8 @@ static lv_point_t origin;
 
 static size_t pending = 0;
 static bool enabled = false, leased = false;
+enum class Validation { Unchecked, Passed, Failed };
+static Validation validation = Validation::Unchecked;
 static const void* owner_key = nullptr;
 static void OnRow(int x, int y, int width, const uint16_t* colors, const uint8_t* alpha) {
     lv_area_t row{x + origin.x, y + origin.y, x + origin.x + width - 1, y + origin.y};
@@ -123,7 +125,7 @@ static void OnRow(int x, int y, int width, const uint16_t* colors, const uint8_t
     blend.mask_res = LV_DRAW_SW_MASK_RES_CHANGED;
     blend.opa = static_cast<const lv_draw_image_dsc_t*>(active_task->draw_dsc)->opa;
     blend.blend_mode = LV_BLEND_MODE_NORMAL;
-    lv_draw_sw_blend(active_task, &blend);  // consumes stack row synchronously; queues nothing
+    lv_draw_sw_blend(active_task, &blend);  // consumes source row synchronously; queues nothing
 }
 // BEGIN PINNED KERNEL
 typedef struct {
@@ -386,6 +388,7 @@ template <class Value>
     return cursor.Skip(96 * 112) && cursor.Finish() && !reader.failed;
 }
 static bool Validate() {
+    ++counters.validation_attempts;
     return ValidateChannel<uint16_t>(frame.color_offset, frame.color_bytes) &&
            ValidateChannel<uint8_t>(frame.alpha_offset, frame.alpha_bytes);
 }
@@ -408,8 +411,14 @@ static bool RenderTask(lv_draw_task_t* task) {
         d->blend_mode != LV_BLEND_MODE_NORMAL || d->clip_radius || d->tile || d->skew_x ||
         d->skew_y || !d->antialias)
         return false;
-    // Prevalidation is bounded and ends before the sampling workspace is created.
-    if (!Validate())
+    // Immutable Flash bytes are validated once per accepted frame lease. Unknown
+    // callbacks keep per-task validation; a failed validation is cached too.
+    if (frame.immutable_backing) {
+        if (validation == Validation::Unchecked)
+            validation = Validate() ? Validation::Passed : Validation::Failed;
+        if (validation != Validation::Passed)
+            return false;
+    } else if (!Validate())
         return false;
     active_task = task;
     origin = {task->area.x1, task->area.y1};
@@ -450,7 +459,13 @@ static bool RenderTask(lv_draw_task_t* task) {
             }
         }
     }
-    ok = ok && workspace.rows.Finish() && !workspace.color.failed && !workspace.alpha.failed;
+    // A separate full cursor already verified an immutable frame. Do not
+    // decode its invisible tail again for each display fragment.
+    if (!frame.immutable_backing)
+        ok = ok && workspace.rows.Finish();
+    ok = ok && !workspace.rows.Failed() && !workspace.color.failed && !workspace.alpha.failed;
+    if (!ok && frame.immutable_backing)
+        validation = Validation::Failed;
     workspace_storage.reset();
     active_task = nullptr;
     cache = nullptr;
@@ -488,6 +503,7 @@ static int32_t Delete(lv_draw_unit_t*) {
     leased = false;
     owner_key = nullptr;
     frame = {};
+    validation = Validation::Unchecked;
     pending = 0;
     return 0;
 }
@@ -540,6 +556,7 @@ bool SetFrame(const FrameView& view, const void* owner) {
         return false;
     enabled = Valid(view);
     frame = enabled ? view : FrameView{};
+    validation = Validation::Unchecked;
     return enabled;
 }
 bool Stop(const void* owner) {
@@ -547,6 +564,7 @@ bool Stop(const void* owner) {
         return false;
     enabled = false;
     frame = {};
+    validation = Validation::Unchecked;
     return true;
 }
 bool Release(const void* owner) {

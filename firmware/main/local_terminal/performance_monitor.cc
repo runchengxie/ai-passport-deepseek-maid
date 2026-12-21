@@ -10,6 +10,7 @@
 #include <new>
 
 #include "application.h"
+#include "heap_checks.h"
 #include "performance_sample.h"
 
 namespace {
@@ -46,6 +47,9 @@ void Monitor(void*) {
         for (;;) {
             const int start_state = Application::GetInstance().GetDeviceState();
             vTaskDelay(pdMS_TO_TICKS(5000));
+            // Diagnostic builds also check idle periods without user interactions.
+            // Run here, outside the scheduler-suspended snapshot and audio/UI tasks.
+            LocalHeapChecks::Check(LocalHeapChecks::Stage::MonitorPeriodic);
             configRUN_TIME_COUNTER_TYPE current_total = 0;
             const auto count = Capture(*after, current_total);
             const uint32_t total = RuntimeDelta(current_total, previous_total);

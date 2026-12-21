@@ -173,6 +173,7 @@ def test_production_transport_callbacks_preserve_tts_order_and_drop_old_connecti
 struct Settings {Settings(const char*){}bool GetBool(const char*,bool d){return d;}};
 #include <cassert>
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <functional>
 #include <memory>
@@ -213,6 +214,7 @@ class Application {public:
  struct WorkItem {std::function<void()> callback;size_t bytes;};
  std::mutex work_mutex_;BoundedQueue<WorkItem,16> work_;size_t work_bytes_=0;int events_=0,failures=0;std::string failure;
  void Trace(const char*){}void NotifyInteraction(){}
+ std::atomic<bool> network_latest_{true};
  bool first_audio_=true;uint32_t request_id_=1;
  TurnController turn_;Audio audio_service_;uint64_t connection_=1;DeviceState state=kDeviceStateIdle;
  std::shared_ptr<Protocol> protocol_=std::make_shared<Protocol>();
@@ -246,7 +248,9 @@ int main(){Application a;a.ConfigureProtocol(1);
  b.protocol_->audio(std::make_unique<AudioStreamPacket>());b.RunQueued();
  assert(b.failure==LocalText(LocalKey::PlaybackBusy,false)&&b.turn_.CanStart());
  b.protocol_->error("private transport detail");b.RunQueued();
- assert(b.failure==LocalText(LocalKey::NetworkFailed,false));
+ assert(b.failure==LocalText(LocalKey::BackendLost,false));
+ b.network_latest_=false;b.protocol_->error("private");b.RunQueued();
+ assert(b.failure==LocalText(LocalKey::WifiLost,false));
  // New and legacy alert payloads both stay localized; stale alerts do nothing.
  b.turn_.Start(true);b.turn_.Submit();b.turn_.Commit();
  cJSON alert{"alert",{}},code{"no_speech",{}},untrusted{"private text",{}};

@@ -20,15 +20,15 @@ struct SpiLcdDisplay {std::string text;void SetStatus(const char*){}
 struct DisplayLockGuard {DisplayLockGuard(void*){}};
 class LocalDisplay:public SpiLcdDisplay {public:
  bool zh_=false;int selection_=0;void* scene_=nullptr;
- static constexpr int kMenuItems=8,kAutoStopSelection=4,kScreenSelection=5;
+ static constexpr int kMenuItems=9,kAutoStopSelection=4,kScreenSelection=5;
  void PlaceSubtitle(){}void Render();
 };
 ''' + render+r'''
 int main(){LocalDisplay d;
- for(bool zh:{false,true})for(int i=0;i<8;++i){d.zh_=zh;d.selection_=i;d.Render();
+ for(bool zh:{false,true})for(int i=0;i<9;++i){d.zh_=zh;d.selection_=i;d.Render();
  assert(std::count(d.text.begin(),d.text.end(),'\n')<=4);
  assert(std::count(d.text.begin(),d.text.end(),'>')==1);
- if(i==7)assert(d.text.find(LocalText(LocalKey::Back,zh))!=std::string::npos);
+ if(i==8)assert(d.text.find(LocalText(LocalKey::Back,zh))!=std::string::npos);
  if(i==0)assert(d.text.find(LocalText(LocalKey::Language,zh))!=std::string::npos);
  }
 }
@@ -51,7 +51,7 @@ void lv_obj_set_style_text_align(...){}void lv_obj_set_style_text_color(...){}
 int lv_color_hex(int n){return n;}
 void lv_label_set_long_mode(void*,int m){mode=m;}
 class LocalDisplay {public:
- void* bottom_bar_=(void*)1;void* chat_message_label_=(void*)2;bool menu_=true;
+ void* bottom_bar_=(void*)1;void* chat_message_label_=(void*)2;bool menu_=true,power_save_=false;
  void PlaceSubtitle();
 };
 ''' + place+r'''

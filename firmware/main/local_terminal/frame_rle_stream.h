@@ -6,7 +6,9 @@
 // Experimental host-verifiable foundation; not connected to the production renderer.
 // Reader.Byte must be bounded to exactly one WHALE02 color or alpha stream.
 // A false result is sticky, including premature Finish and requests beyond count.
-// Finish is mandatory: it verifies full output and rejects trailing input.
+// Whole-stream validation must call Finish to reject missing/trailing output.
+// Partial sampling may stop early only after a separate cursor has completely
+// validated the same explicitly immutable backing snapshot.
 // Callers must also reject reader I/O errors: Byte(false) alone cannot distinguish EOF.
 template <class Reader, class Value>
 class FrameRleCursor {

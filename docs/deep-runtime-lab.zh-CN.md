@@ -2,7 +2,7 @@
 
 [English](deep-runtime-lab.md)
 
-输入任务的短 PCM 缓冲复用已经合并。[默认关闭的有界渲染实验](bounded-whale-renderer.zh-CN.md)也已接入真实场景与受检查的 Flash 绘制单元，主机完整场景像素一致，C3 开启／关闭两种配置均编译通过。普通版本仍保留完整源帧；设备堆、耗时和语音并发仍待验收。早期多小时日志主要反映待机，不能当作完整交互压力或功耗测试。
+输入任务的短 PCM 缓冲复用已经合并。[默认关闭的有界渲染实验](bounded-whale-renderer.zh-CN.md)也已接入真实场景与受检查的 Flash 绘制单元，主机完整场景像素一致，C3 开启／关闭两种配置均编译通过。普通版本仍保留完整源帧；设备实测有界方案多释放约 30 KiB 堆，但亮屏 CPU 过高，继续默认关闭，语音并发验收仍未完成。早期多小时日志主要反映待机，不能当作完整交互压力或功耗测试。
 
 ## 音频：减少分配次数，保持所有权
 
@@ -101,3 +101,7 @@ python tools/analyze_soak.py "$SERIAL_LOG" --output-dir "$EXPERIMENT/soak/new-re
 
 详见[低内存鲸鱼渲染验收实验](bounded-whale-renderer.zh-CN.md)，其中保留了静态描述符
 寿命、故障留空、重复 Flash 校验开销、固定数字诊断及剩余 C3 验收条件。
+
+## 后续结果入口
+
+以上保留历史实验范围。最新[有界渲染实测](bounded-whale-renderer.zh-CN.md)虽多释放约 30 KiB 堆，但亮屏 CPU 不达标，继续默认关闭；普通渲染的[熄屏字幕及生命周期修复](display-sleep.zh-CN.md)已完成同条件 CPU 对照。当前源码的长时间观察见[运行稳定性记录](runtime-stability.zh-CN.md)，未结束前不作通过结论。

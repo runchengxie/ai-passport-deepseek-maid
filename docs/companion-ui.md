@@ -2,6 +2,8 @@
 
 [中文](companion-ui.zh-CN.md)
 
+Operation details: [reply review and troubleshooting](voice-ux.md).
+
 The companion uses the actual blue-haired whale-maid artwork from the reference project, not the earlier simplified pixel draft. The user explicitly selected fidelity to [deepseek_in_esp32s3](https://github.com/Oliver649453661/deepseek_in_esp32s3), pinned at `0d14e6039c5f1ed497eddd212092ac4ed745799f`. The selected idle, cube/thinking, happy/reply and alert clips originate in [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet); exact Git blob hashes are pinned in `firmware/main/local_terminal/assets/sources.json`.
 
 The artwork is CC BY-NC-SA 4.0, separately from program code. Retain attribution to the original character creator @上善无形, whale-maid designer @ZipZipPipe and animation project PC2005-cloud/dsh-pet. The full attribution notice is beside the source manifest and accompanies generated releases. Converted assets are for personal noncommercial use.

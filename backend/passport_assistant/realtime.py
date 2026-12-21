@@ -13,6 +13,7 @@ import tomllib
 from websockets.asyncio.client import connect as websocket_connect
 from websockets.exceptions import InvalidStatus
 
+from .pacing import PlaybackClock
 from .audio import OpusCodec
 from .voices import valid_voice, valid_style
 from .search import SEARCH_TOOL, SearchFailure
@@ -183,10 +184,12 @@ class RealtimeClient:
                     '如果工具返回unavailable，明确说暂时无法查询，不得编造搜索结果。'
                 ) if self.search else ''
                 answer_limit = 25 if self.search else 40
+                length_instructions = ('默认用一两句直接回答，最多40个汉字。只有用户明确要求详细解释、故事或步骤时，才适度展开，最多80个汉字；请求更长内容时先给精简版本，说明可继续。'
+                                       if text_only else f'只说一句简短的话，最多{answer_limit}个汉字。')
                 await send({'type': 'session.update', 'session': {
                     'type': 'realtime', 'model': MODEL,
                     'output_modalities': modalities, 'max_output_tokens': self.token_limit,
-                    'instructions': f'你是随身语音助手。请用中文直接回答用户的问题，只说一句简短的话，最多{answer_limit}个汉字。声音由AI生成。不执行除只读搜索以外的外部操作。' + search_instructions + {'natural': '', 'bright': '使用轻快、明亮、柔和的成年女性口吻，亲切有活力，语速适中，不刻意夹嗓。', 'soft': '使用温柔、舒缓、清晰的成年女性口吻，语速稍慢。'}[self.config.voice_style],
+                    'instructions': '你是随身语音助手。请用中文回答。' + length_instructions + '声音由AI生成。不执行除只读搜索以外的外部操作。' + search_instructions + {'natural': '', 'bright': '使用轻快、明亮、柔和的成年女性口吻，亲切有活力，语速适中，不刻意夹嗓。', 'soft': '使用温柔、舒缓、清晰的成年女性口吻，语速稍慢。'}[self.config.voice_style],
                     'tools': [SEARCH_TOOL] if self.search else [],
                     'audio': {
                         'input': {'format': {'type': 'audio/pcm', 'rate': 24000}, 'turn_detection': None},
@@ -353,11 +356,12 @@ async def playback(audio, text, label):
     yield {'type': 'stt', 'text': label}
     yield {'type': 'tts', 'state': 'start'}
     yield {'type': 'tts', 'state': 'sentence_start', 'text': text or '[AI-generated voice]'}
+    clock = PlaybackClock()
     with OpusCodec() as codec:
         for start in range(0, len(audio), 1920):
             frame = audio[start:start + 1920]
-            yield codec.encode(frame + bytes(1920 - len(frame)))
-            await asyncio.sleep(0.06)
+            yield clock.packet(codec.encode(frame + bytes(1920 - len(frame))))
+            await clock.wait()
     yield {'type': 'tts', 'state': 'stop'}
 
 

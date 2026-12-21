@@ -2,6 +2,8 @@
 
 [English](companion-ui.md)
 
+操作说明：[回复回看与排错](voice-ux.zh-CN.md)。
+
 用户明确希望接近[原鲸鱼娘桌宠项目](https://github.com/Oliver649453661/deepseek_in_esp32s3)，因此采用其真实蓝发鲸鱼娘素材，替换早期简化像素草稿。参考版本固定为 `0d14e6039c5f1ed497eddd212092ac4ed745799f`。待机、魔方／思考、开心／回答、惊讶四组动作来自 [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet)，源文件 Git blob 校验值保存在 `firmware/main/local_terminal/assets/sources.json`。
 
 素材采用 CC BY-NC-SA 4.0，与程序代码许可分开。须保留角色原型作者 @上善无形、鲸鱼娘设计者 @ZipZipPipe 和动画项目 PC2005-cloud/dsh-pet 的署名。完整说明与源清单位于同一目录，生成的发布文件也应附带。转换素材用于个人非商业设备。

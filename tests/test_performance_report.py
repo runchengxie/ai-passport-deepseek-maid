@@ -82,3 +82,13 @@ def test_audit_cli_cannot_overwrite_input_backup(tmp_path, monkeypatch):
     monkeypatch.setattr(sys,'argv',['audit',str(p),'--expected-sha256',hashlib.sha256(p.read_bytes()).hexdigest(),'--output',str(p)])
     with pytest.raises(FileExistsError):m.main()
     assert p.read_bytes()==b'preserved'
+
+
+def test_actual_c3_lvgl_task_name_is_exported_but_unknown_names_are_hidden():
+    report = tool('analyze_performance').analyze([
+        'I (29914554) PassportPerf: task=taskLVGL cpu_pct=31 stack_min_bytes=2048\n',
+        'I (29914554) PassportPerf: task=PRIVATE_TASK cpu_pct=20 stack_min_bytes=1234\n',
+    ])
+    assert report['task_stack_min_bytes']['taskLVGL'] == 2048
+    assert report['metrics']['task_cpu_pct_taskLVGL']['max'] == 31
+    assert 'PRIVATE_TASK' not in str(report)

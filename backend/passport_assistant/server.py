@@ -9,13 +9,13 @@ from itertools import count
 from websockets.asyncio.server import serve as websocket_serve
 from websockets.exceptions import ConnectionClosed
 from .session import Session, ProtocolError
-from .error_catalog import request_message, request_code
+from .error_catalog import request_message, request_code, provider_error_code
 from .endpointing import EndpointConfig
 from .turn_protocol import encode_audio
 from .diagnostics import StageTrace
 
 
-def serve(config, provider):
+def serve(config, provider, *, session_factory=Session, on_transport=None):
     links = count(1)
 
     async def authorize(connection, request):
@@ -31,7 +31,9 @@ def serve(config, provider):
     async def handle(ws):
         endpoint = EndpointConfig(config.endpoint_rms, config.endpoint_min_speech_ms,
                                   config.endpoint_silence_ms, config.endpoint_no_speech_ms) if config.auto_submit_enabled else None
-        session = Session(config.recording_timeout, endpointing=endpoint)
+        session = session_factory(config.recording_timeout, endpointing=endpoint)
+        if on_transport is not None:
+            on_transport(session, ws.transport)
         pending = None
         link = next(links)
 
@@ -84,7 +86,7 @@ def serve(config, provider):
                 pass
             except Exception as error:
                 if generation == session.generation and session.state == 'processing':
-                    try:await failure(getattr(error,'code',None))
+                    try:await failure(provider_error_code(error))
                     except ConnectionClosed:pass
             finally:
                 if generation == session.generation:
